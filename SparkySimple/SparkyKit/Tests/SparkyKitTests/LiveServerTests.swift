@@ -123,6 +123,73 @@ struct LiveServerTests {
         #expect(store.problem != nil)
     }
 
+    @Test func neverLogsTwiceWhenTheAnswerBreaksOff() async throws {
+        let account = try await account()
+        let api = SparkyAPI(account: account)
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let store = ChatStore(api: api, conversationID: UUID().uuidString, file: file)
+        await store.load()
+        await store.clear()
+        let before = try await api.today().waterML.value
+        store.send("Jeg har drukket vand, knæk")
+        await store.settle()
+        #expect(store.problem?.contains("gemt") == true)
+        #expect(!store.canRetry)
+
+        // Also after the app was closed.
+        let later = ChatStore(api: api, conversationID: UUID().uuidString, file: file)
+        await later.load()
+        #expect(!later.canRetry)
+        #expect(later.messages.count == 2)
+        #expect(later.messages.last?.parts.compactMap(ToolCall.init).first?.status == .done)
+        later.retry()
+        later.send("Hvad så nu?")
+        await later.settle()
+        #expect(later.problem == nil)
+        #expect(try await api.today().waterML.value == before + 500)
+        later.forget()
+        #expect(!FileManager.default.fileExists(atPath: file.path()))
+    }
+
+    @Test func keepsAMessageTheServerNeverGot() async throws {
+        let account = try await account()
+        await store(account).clear()
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        // As left behind when the app was closed without a connection.
+        var memory = ChatMemory(file: file, account: account)
+        memory.unsent = .init(
+            turnID: UUID().uuidString.lowercased(),
+            message: ChatMessage(
+                role: .user, parts: [.text("Jeg spiste en gulerod")], createdAt: .now))
+        // Another login on the same phone does not see it.
+        let other = Account(server: account.server, token: "x", name: "other@example.com")
+        #expect(ChatMemory(file: file, account: other).unsent == nil)
+
+        let api = SparkyAPI(account: account)
+        let later = ChatStore(api: api, conversationID: "x", file: file)
+        await later.load()
+        #expect(later.messages.last?.text == "Jeg spiste en gulerod")
+        #expect(later.canTakeBack)
+        later.retry()
+        await later.settle()
+        #expect(later.problem == nil)
+        #expect(!later.canTakeBack)
+        await later.load()
+        #expect(later.messages.map(\.role) == [.user, .assistant])
+    }
+
+    @Test func neverSendsAStoppedMessageAgain() async throws {
+        let store = await store(try await account())
+        store.send("svar langsomt")
+        try await Task.sleep(for: .seconds(1))
+        store.stop()
+        try await Task.sleep(for: .seconds(1))
+        await store.load()
+        #expect(store.phase == .idle)
+        #expect(!store.canRetry)
+        #expect(store.problem == nil)
+    }
+
     @Test func stopsAndPicksUpAnAnswer() async throws {
         let account = try await account()
         let first = await store(account)

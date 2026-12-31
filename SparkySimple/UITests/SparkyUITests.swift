@@ -81,6 +81,11 @@ final class SparkyUITests: XCTestCase {
         app.buttons["Log ind"].tap()
         see("Fortæl mig", in: app)
         see("Skal jeg altid være venlig?", in: app)
+        // iOS offers to save the password.
+        let notNow = app.buttons.matching(
+            NSPredicate(format: "label IN {'Not Now', 'Ikke nu'}")).firstMatch
+        if notNow.waitForExistence(timeout: 3) { notNow.tap() }
+        sleep(1)
         picture("03-start")
         XCUIDevice.shared.press(.home)
         sleep(2)
@@ -133,6 +138,15 @@ final class SparkyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Tal i stedet"].waitForExistence(timeout: 10))
     }
 
+    func test7AnswerThatBreaksOff() throws {
+        let app = try launch()
+        say("Jeg har drukket vand, knæk", in: app)
+        see("så du skal ikke skrive det igen", in: app)
+        see("Vand er gemt", in: app)
+        XCTAssertFalse(app.buttons["Prøv igen"].exists)
+        picture("11-gik-i-staa")
+    }
+
     func test4PictureFromLibrary() throws {
         let app = try launch()
         let add = app.buttons["Tilføj billede"]
@@ -158,7 +172,7 @@ final class SparkyUITests: XCTestCase {
         picture("08-billede")
     }
 
-    func test6SettingsAndLogOut() throws {
+    func test8SettingsAndLogOut() throws {
         let app = try launch()
         app.buttons["Indstillinger"].tap()
         let morning = app.switches.matching(NSPredicate(format: "label CONTAINS 'Om morgenen'"))
@@ -170,11 +184,11 @@ final class SparkyUITests: XCTestCase {
     }
 
     func test5LargeTextInTheDark() throws {
-        XCUIDevice.shared.appearance = .dark
         let app = try launch(extra: [
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
         ])
         see("Kalorier", in: app)
+        XCUIDevice.shared.appearance = .dark
         sleep(3)
         picture("10-stor-tekst")
     }

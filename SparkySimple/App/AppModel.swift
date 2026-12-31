@@ -12,6 +12,7 @@ final class AppModel {
             let environment = ProcessInfo.processInfo.environment
             if environment["SPARKY_UI_TEST"] != nil {
                 AccountStorage.delete()
+                try? FileManager.default.removeItem(at: Session.chatFile)
                 UserDefaults.standard.removePersistentDomain(
                     forName: Bundle.main.bundleIdentifier ?? "")
                 if let url = environment["SPARKY_TEST_URL"].flatMap(URL.init),
@@ -22,6 +23,13 @@ final class AppModel {
                 return
             }
         #endif
+        restore()
+    }
+
+    /// Before the first unlock after a restart, iOS cannot read the login yet,
+    /// so the app looks again when it is opened.
+    func restore() {
+        guard session == nil else { return }
         session = AccountStorage.load().map(Session.init)
     }
 
@@ -30,8 +38,10 @@ final class AppModel {
         session = Session(account)
     }
 
-    func logOut() {
+    /// A login the server ended keeps a message it never got, for the next one.
+    func logOut(keepingUnsent: Bool = false) {
         guard let session else { return }
+        if !keepingUnsent { session.chat.forget() }
         self.session = nil
         AccountStorage.delete()
         CoachNotifier.removeAll()
@@ -45,6 +55,7 @@ final class AppModel {
 @Observable
 final class Session {
     static let toneAskedKey = "toneAsked"
+    static let chatFile = URL.applicationSupportDirectory.appending(path: "chat.json")
 
     let api: SparkyAPI
     let chat: ChatStore
@@ -60,7 +71,9 @@ final class Session {
         let conversation =
             UserDefaults.standard.string(forKey: key) ?? UUID().uuidString.lowercased()
         UserDefaults.standard.set(conversation, forKey: key)
-        chat = ChatStore(api: api, conversationID: conversation)
+        try? FileManager.default.createDirectory(
+            at: .applicationSupportDirectory, withIntermediateDirectories: true)
+        chat = ChatStore(api: api, conversationID: conversation, file: Self.chatFile)
     }
 
     func refresh() async {
@@ -72,6 +85,10 @@ final class Session {
         await refreshToday()
         await refreshCoach()
         CoachNotifier.removeDelivered()
+        // A coach can have been turned on at the website. iOS only asks once.
+        if let coach, coach.featureIsOn, coach.coaches.contains(where: \.isOn) {
+            await CoachNotifier.askPermission()
+        }
     }
 
     /// Keeps the last numbers when the server cannot be reached.

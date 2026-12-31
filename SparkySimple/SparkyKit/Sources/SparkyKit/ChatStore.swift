@@ -20,7 +20,7 @@ public final class ChatStore {
     public private(set) var isLoggedOut = false
     /// Grows with each finished answer, which may have changed today's numbers.
     public private(set) var finishedTurns = 0
-    public var problem: String?
+    public private(set) var problem: String?
 
     private struct Turn {
         var id = UUID().uuidString.lowercased()
@@ -30,10 +30,19 @@ public final class ChatStore {
         var before: [ChatMessage]
     }
 
-    /// Messages with pictures weigh megabytes, and the server only looks at
-    /// the latest ones.
+    /// What "try again" does about the problem shown. Nil when trying again
+    /// could log something twice.
+    private enum Retry {
+        case load
+        /// Asks for a new answer, under this id when the server never got the
+        /// message.
+        case turn(id: String?)
+    }
+
+    /// Pictures weigh megabytes, so only a few go along, and only while new.
     private static let sentMessages = 30
     private static let sentPictures = 4
+    private static let messagesWithPictures = 4
 
     private let api: SparkyAPI
     private let conversationID: String
@@ -41,17 +50,24 @@ public final class ChatStore {
     private var serviceID: String?
     private var turn: Turn?
     private var work: Task<Void, Never>?
+    private var next: Retry?
+    private var memory: ChatMemory
 
+    /// `file` keeps what the server does not have when the app is closed.
     public init(
-        api: SparkyAPI, conversationID: String,
+        api: SparkyAPI, conversationID: String, file: URL? = nil,
         retryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)]
     ) {
         self.api = api
         self.conversationID = conversationID
         self.retryDelays = retryDelays
+        memory = ChatMemory(file: file, account: api.account)
     }
 
     public var isBusy: Bool { phase != .idle }
+    public var canRetry: Bool { phase == .interrupted || (phase == .idle && next != nil) }
+    /// The latest message never reached the server, so it can be taken back.
+    public var canTakeBack: Bool { phase == .idle && memory.unsent != nil }
 
     /// Waits for the answer in progress. For tests.
     func settle() async {
@@ -68,7 +84,7 @@ public final class ChatStore {
             async let coaches = coachMessages()
             serviceID = try await service
             let loaded = try await main
-            let all = (Self.withoutRetried(loaded) + (await coaches)).sorted {
+            let all = (Self.withoutRetried(withBroken(loaded)) + (await coaches)).sorted {
                 ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast)
             }
             // A message can have been sent while this was loading.
@@ -77,10 +93,39 @@ public final class ChatStore {
             messages = all
             isLoaded = true
             problem = nil
-            continueUnfinishedTurn(in: loaded)
+            next = nil
+            if !showUnsent(loaded) { continueUnfinishedTurn(in: loaded) }
         } catch {
+            next = .load
             report(error)
         }
+    }
+
+    /// Puts back the answers that broke off after they had logged something.
+    private func withBroken(_ messages: [ChatMessage]) -> [ChatMessage] {
+        var result = messages
+        for entry in memory.broken where !result.contains(where: { $0.id == entry.message.id }) {
+            guard let prompt = result.lastIndex(where: { $0.turnID == entry.turnID }) else {
+                continue
+            }
+            var message = entry.message
+            message.createdAt = result[prompt].createdAt
+            result.insert(message, at: prompt + 1)
+        }
+        return result
+    }
+
+    /// Shows a message that was on its way when the app closed.
+    private func showUnsent(_ loaded: [ChatMessage]) -> Bool {
+        guard let unsent = memory.unsent else { return false }
+        if loaded.contains(where: { $0.turnID == unsent.turnID }) {
+            memory.unsent = nil
+            return false
+        }
+        messages.append(unsent.message)
+        next = .turn(id: unsent.turnID)
+        if !needsAIService { problem = "Din besked er ikke sendt endnu." }
+        return true
     }
 
     /// A message sent again after a failed answer is on the server twice.
@@ -124,7 +169,10 @@ public final class ChatStore {
         } else if last.role == .user, state == nil, let id = last.turnID {
             follow(Turn(id: id, before: messages))
         } else if last.role == .user, state == "failed" {
-            problem = Self.answerProblem(last.metadata["turnError"]?.string)
+            let isKept = memory.broken.contains { $0.turnID == last.turnID }
+            problem =
+                isKept ? Self.brokenAnswer : Self.answerProblem(last.metadata["turnError"]?.string)
+            next = isKept ? nil : .turn(id: nil)
         }
     }
 
@@ -136,7 +184,12 @@ public final class ChatStore {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard phase == .idle, !text.isEmpty || !pictures.isEmpty else { return false }
         for index in messages.indices { messages[index].settleOpenCalls() }
-        let parts = pictures.map(MessagePart.jpeg) + (text.isEmpty ? [] : [.text(text)])
+        var parts = pictures.map(MessagePart.jpeg) + (text.isEmpty ? [] : [.text(text)])
+        // A message still waiting to be sent goes along with this one.
+        if let unsent = memory.unsent, messages.last?.id == unsent.message.id {
+            messages.removeLast()
+            parts = unsent.message.parts + parts
+        }
         messages.append(ChatMessage(role: .user, parts: parts, createdAt: .now))
         startTurn(conversation: conversationID)
         return true
@@ -167,24 +220,45 @@ public final class ChatStore {
     }
 
     public func retry() {
+        guard canRetry else { return }
         problem = nil
-        switch phase {
-        case .interrupted:
+        if phase == .interrupted {
             if let turn { follow(turn) }
-        case .idle where messages.last?.role == .user:
-            startTurn(conversation: conversationID)
-        case .idle:
-            Task { await load() }
-        default:
-            break
+            return
         }
+        switch next {
+        case .turn(let id) where messages.last?.role == .user:
+            startTurn(id: id, conversation: conversationID)
+        default:
+            Task { await load() }
+        }
+    }
+
+    /// Removes a message the server never got and gives its text back.
+    public func takeBack() -> String {
+        guard canTakeBack, let unsent = memory.unsent else { return "" }
+        messages.removeAll { $0.id == unsent.message.id }
+        memory.unsent = nil
+        problem = nil
+        next = nil
+        return unsent.message.text
+    }
+
+    /// Forgets what this phone keeps, when the person logs out.
+    public func forget() {
+        work?.cancel()
+        memory.erase()
     }
 
     public func stop() {
         guard let turn, phase != .idle else { return }
         work?.cancel()
+        keepChanges(of: turn)
         self.turn = nil
         phase = .idle
+        problem = nil
+        next = nil
+        memory.unsent = nil
         if let index = messages.indices.last { messages[index].settleOpenCalls() }
         Task {
             try? await api.stopTurn(turn.id)
@@ -198,16 +272,26 @@ public final class ChatStore {
             try await api.clearHistory()
             messages = []
             problem = nil
+            next = nil
+            memory.erase()
         } catch {
             report(error)
         }
     }
 
-    private func startTurn(conversation: String, upTo last: Int? = nil) {
+    private func startTurn(
+        id: String? = nil, conversation: String, upTo last: Int? = nil
+    ) {
         problem = nil
+        next = nil
+        let id = id ?? UUID().uuidString.lowercased()
+        if last == nil, let message = messages.last {
+            memory.unsent = .init(turnID: id, message: message)
+        }
         let sent = Self.outgoing(last.map { Array(messages[...$0]) } ?? messages)
         follow(
             Turn(
+                id: id,
                 body: [
                     "messages": .array(sent), "conversationId": .string(conversation),
                     "approvals": true,
@@ -221,17 +305,18 @@ public final class ChatStore {
         if let first = recent.firstIndex(where: { $0.role == .user }) {
             recent.removeFirst(first)
         }
-        return recent.enumerated().map { index, message in
-            var message = message
-            let isLast = index == recent.count - 1
-            if !isLast { message.settleOpenCalls() }
-            if recent.count - index > sentPictures {
-                message.parts = message.parts.map {
-                    $0.type == "file" ? .text("[Billede]") : $0
+        var pictures = 0
+        for index in recent.indices.reversed() {
+            if index < recent.count - 1 { recent[index].settleOpenCalls() }
+            for part in recent[index].parts.indices.reversed()
+            where recent[index].parts[part].type == "file" {
+                pictures += 1
+                if pictures > sentPictures || recent.count - index > messagesWithPictures {
+                    recent[index].parts[part] = .text("[Billede]")
                 }
             }
-            return message.outgoing
         }
+        return recent.map(\.outgoing)
     }
 
     // MARK: Following an answer
@@ -253,7 +338,9 @@ public final class ChatStore {
             }
             guard let serviceID else {
                 needsAIService = true
-                return end(turn)
+                end(turn)
+                next = .turn(id: turn.id)
+                return
             }
             needsAIService = false
             body = body?.merging(["service_config_id": .string(serviceID)])
@@ -272,9 +359,7 @@ public final class ChatStore {
                     end(turn)
                     return await load()
                 case .problem(let text):
-                    end(turn)
-                    problem = text
-                    return
+                    return fail(turn, text)
                 case .notReceived where body != nil && !post:
                     post = true
                     continue
@@ -288,8 +373,7 @@ public final class ChatStore {
             } catch SparkyError.unreachable {
                 post = false
             } catch {
-                end(turn)
-                return report(error)
+                return refuse(turn, error)
             }
             guard failures < retryDelays.count else { return interrupt(turn, nil) }
             try? await Task.sleep(for: retryDelays[failures])
@@ -306,6 +390,10 @@ public final class ChatStore {
         let (response, chunks) = try await SparkyAPI.reaching {
             if let body { return try await api.startTurn(turn.id, body: body) }
             return try await api.resumeTurn(turn.id)
+        }
+        // From here on the server has the message.
+        if [200, 410, 422].contains(response.statusCode), memory.unsent?.turnID == turn.id {
+            memory.unsent = nil
         }
         guard response.statusCode == 200 else {
             var data = Data()
@@ -371,13 +459,46 @@ public final class ChatStore {
 
     private func interrupt(_ turn: Turn, _ error: (any Error)?) {
         guard self.turn?.id == turn.id else { return }
-        if let error, error as? SparkyError != .unreachable {
-            end(turn)
-            return report(error)
-        }
+        if let error, error as? SparkyError != .unreachable { return refuse(turn, error) }
         phase = .interrupted
         problem = SparkyError.unreachable.errorDescription
     }
+
+    /// The answer broke off. Asking again is only safe when nothing was logged.
+    private func fail(_ turn: Turn, _ text: String) {
+        guard self.turn?.id == turn.id else { return }
+        if keepChanges(of: turn) {
+            problem = Self.brokenAnswer
+        } else {
+            problem = text
+            messages = turn.before
+            next = messages.last?.role == .user ? .turn(id: nil) : .load
+        }
+        end(turn)
+    }
+
+    /// The server would not take the message.
+    private func refuse(_ turn: Turn, _ error: any Error) {
+        guard self.turn?.id == turn.id else { return }
+        next = memory.unsent?.turnID == turn.id ? .turn(id: turn.id) : .load
+        end(turn)
+        report(error)
+    }
+
+    @discardableResult
+    private func keepChanges(of turn: Turn) -> Bool {
+        guard var message = messages.last, message.role == .assistant, message.hasChanges,
+            !turn.before.contains(message)
+        else { return false }
+        // The server keeps an answer that went on after an approval itself.
+        if turn.before.contains(where: { $0.id == message.id }) { return true }
+        message.settleOpenCalls("Unknown if this was saved. Look before logging it again.")
+        memory.keep(message, turnID: turn.id)
+        return true
+    }
+
+    private static let brokenAnswer =
+        "Svaret gik i stå på vejen. Det, der står som gemt, er gemt, så du skal ikke skrive det igen."
 
     private func report(_ error: any Error) {
         if error is CancellationError { return }

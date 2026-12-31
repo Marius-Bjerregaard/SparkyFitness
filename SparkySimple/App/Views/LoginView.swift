@@ -34,10 +34,10 @@ struct LoginView: View {
                         Text("Hej, jeg er Sparky")
                             .font(.largeTitle.bold())
                             .fontDesign(.rounded)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Color.primary)
                         Text(intro)
                             .font(.body)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                     }
                     .textCase(nil)
                 }
@@ -73,8 +73,8 @@ struct LoginView: View {
         switch step {
         case .server: "Hvor bor din SparkyFitness-server?"
         case .login: "Log ind, som du plejer."
-        case .code(_, let challenge):
-            challenge.methods == [.email]
+        case .code:
+            codeMethod == .email
                 ? "Skriv koden, du får på e-mail." : "Skriv koden fra din kode-app."
         }
     }
@@ -149,10 +149,17 @@ struct LoginView: View {
             TextField("Kode", text: $code)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
+            if codeMethod == .email, challenge.methods.contains(.app) {
+                Button("Brug min kode-app i stedet") {
+                    code = ""
+                    codeMethod = .app
+                }
+            }
             if challenge.methods.contains(.email) {
-                Button("Send en kode på e-mail") {
+                Button(codeMethod == .email ? "Send en ny kode" : "Send en kode på e-mail") {
                     work {
                         try await client.sendEmailCode(for: challenge, on: server)
+                        code = ""
                         codeMethod = .email
                     }
                 }
@@ -221,7 +228,12 @@ struct LoginView: View {
         isWorking = true
         problem = nil
         Task {
-            do { try await action() } catch { problem = error.localizedDescription }
+            do { try await action() } catch {
+                problem = error.localizedDescription
+                if error as? SparkyError == .codeExpired, case .code(let server, _) = step {
+                    step = .login(server)
+                }
+            }
             isWorking = false
         }
     }

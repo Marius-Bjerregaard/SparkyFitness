@@ -31,6 +31,9 @@ function answer(messages) {
       text: 'Det ligner havregrød med blåbær, omkring 350 kcal. Skal jeg skrive det ind som morgenmad?',
     };
   }
+  // Logs something and then breaks off.
+  if (asked.includes('vand') && asked.includes('knæk') && afterTool)
+    return { status: 401 };
   if (asked.includes('vand')) {
     return afterTool
       ? { text: 'Så er der skrevet 500 ml vand ind. Godt husket!' }

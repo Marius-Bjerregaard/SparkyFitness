@@ -78,14 +78,21 @@ public struct SparkyAPI: Sendable {
             return try await work()
         } catch let error as URLError {
             if error.code == .cancelled || Task.isCancelled { throw CancellationError() }
-            throw SparkyError.unreachable
+            let isInsecure = [
+                .appTransportSecurityRequiresSecureConnection, .secureConnectionFailed,
+                .serverCertificateUntrusted, .serverCertificateHasBadDate,
+                .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid,
+            ].contains(error.code)
+            throw isInsecure ? SparkyError.insecure : SparkyError.unreachable
         }
     }
 
     static func check(_ response: HTTPURLResponse, _ data: Data) throws {
         guard !(200..<300).contains(response.statusCode) else { return }
         let body = try? JSONValue(parsing: data)
+        if body?["code"]?.string == "INVALID_TWO_FACTOR_COOKIE" { throw SparkyError.codeExpired }
         if response.statusCode == 401 { throw SparkyError.unauthorized }
+        if response.statusCode == 413 { throw SparkyError.tooLarge }
         if response.statusCode == 429 { throw SparkyError.tooManyAttempts }
         if body?["code"]?.string == "MFA_ENROLLMENT_REQUIRED" {
             throw SparkyError.mfaEnrollmentRequired

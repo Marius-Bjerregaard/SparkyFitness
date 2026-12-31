@@ -6,49 +6,80 @@ import Speech
 @MainActor
 @Observable
 final class Dictation {
-    private(set) var isListening = false
+    private enum Phase {
+        case idle, starting, listening
+        /// The microphone is off, and the last words are still on their way.
+        case finishing
+    }
+
     private(set) var text = ""
     var problem: String?
-
+    private var phase = Phase.idle
     private var recording: Recording?
 
+    var isListening: Bool { phase == .listening }
+
     func start() async {
-        guard !isListening else { return }
+        guard phase == .idle else { return }
+        phase = .starting
         guard await Recording.isAllowed() else {
-            problem = "Giv Sparky lov til mikrofon og talegenkendelse i Indstillinger."
-            return
+            return fail("Giv Sparky lov til mikrofon og talegenkendelse i Indstillinger.")
         }
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "da-DK")),
             recognizer.isAvailable
         else {
-            problem = "Talegenkendelse på dansk er ikke klar lige nu."
-            return
+            return fail("Talegenkendelse på dansk er ikke klar lige nu.")
         }
+        // Stopped again while iOS asked for permission.
+        guard phase == .starting else { return }
         text = ""
+        let recording = Recording(recognizer: recognizer)
+        self.recording = recording
         do {
-            let recording = Recording(recognizer: recognizer)
             try recording.start { [weak self] result in
                 Task { @MainActor in self?.receive(result, from: recording) }
             }
-            self.recording = recording
-            isListening = true
+            phase = .listening
         } catch {
-            recording?.stop()
-            recording = nil
-            problem = "Mikrofonen kunne ikke startes."
+            recording.stop()
+            fail("Mikrofonen kunne ikke startes.")
         }
     }
 
+    /// Turns the microphone off and waits a moment for the last words.
     func stop() {
-        recording?.stop()
+        guard phase == .listening, let recording else { return cancel() }
+        phase = .finishing
+        recording.stop()
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if self.recording === recording { cancel() }
+        }
+    }
+
+    /// Stops at once. Words still on their way are left out.
+    func cancel() {
+        if phase == .listening { recording?.stop() }
         recording = nil
-        isListening = false
+        phase = .idle
+    }
+
+    /// The microphone changed, as when headphones connect. iOS may have
+    /// stopped the recording then.
+    func checkMicrophone() {
+        if phase == .listening, recording?.isRunning == false { stop() }
+    }
+
+    private func fail(_ text: String) {
+        problem = text
+        recording = nil
+        phase = .idle
     }
 
     private func receive(_ result: Recording.Result, from recording: Recording) {
         guard recording === self.recording else { return }
-        if let text = result.text { self.text = text }
-        if result.isLast { stop() }
+        if let text = result.text, !text.isEmpty { self.text = text }
+        if result.isLast { cancel() }
     }
 }
 
@@ -102,6 +133,8 @@ private final class Recording: @unchecked Sendable {
                     isLast: error != nil || result?.isFinal == true))
         }
     }
+
+    var isRunning: Bool { engine.isRunning }
 
     func stop() {
         engine.stop()

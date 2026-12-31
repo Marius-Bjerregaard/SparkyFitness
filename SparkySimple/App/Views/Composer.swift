@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SparkyKit
 import SwiftUI
@@ -5,6 +6,8 @@ import SwiftUI
 /// Where food is typed, spoken or photographed.
 struct Composer: View {
     let isBusy: Bool
+    /// False while a message waits for the connection to come back.
+    let isReady: Bool
     @Binding var text: String
     /// Returns whether it was sent.
     let onSend: (String, [Data]) -> Bool
@@ -13,16 +16,20 @@ struct Composer: View {
     @State private var dictation = Dictation()
     @State private var textBeforeDictation = ""
     @State private var pictures: [Picture] = []
+    /// Pictures on their way from the library, often from iCloud.
+    @State private var loading = 0
+    @State private var pictureFailed = false
     @State private var pickedItems: [PhotosPickerItem] = []
     @State private var showsLibrary = false
     @State private var showsCamera = false
+    @Environment(\.scenePhase) private var scenePhase
     @FocusState private var isFocused: Bool
 
     private static let mostPictures = 4
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !pictures.isEmpty { thumbnails }
+            if !pictures.isEmpty || loading > 0 { thumbnails }
             GlassEffectContainer(spacing: 8) {
                 HStack(alignment: .bottom, spacing: 8) {
                     pictureMenu
@@ -37,25 +44,35 @@ struct Composer: View {
             isPresented: $showsLibrary, selection: $pickedItems,
             maxSelectionCount: Self.mostPictures, matching: .images)
         .fullScreenCover(isPresented: $showsCamera) {
-            CameraView { data in Task { await add(data) } }
+            CameraView { data in Task { await add { data } } }
                 .ignoresSafeArea()
         }
         .onChange(of: pickedItems) { _, items in
             guard !items.isEmpty else { return }
             pickedItems = []
-            Task {
-                for item in items {
-                    if let data = try? await item.loadTransferable(type: Data.self) {
-                        await add(data)
-                    }
-                }
+            for item in items {
+                Task { await add { try? await item.loadTransferable(type: Data.self) } }
             }
         }
         .onChange(of: dictation.text) { _, spoken in
-            guard dictation.isListening else { return }
             text = [textBeforeDictation, spoken].filter { !$0.isEmpty }.joined(separator: " ")
         }
-        .onDisappear { dictation.stop() }
+        .onDisappear { dictation.cancel() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { dictation.stop() }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+                .receive(on: RunLoop.main)
+        ) { _ in dictation.stop() }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .AVAudioEngineConfigurationChange)
+                .receive(on: RunLoop.main)
+        ) { _ in dictation.checkMicrophone() }
+        .alert("Billedet kunne ikke hentes", isPresented: $pictureFailed) {
+        } message: {
+            Text("Prøv igen, eller vælg et andet.")
+        }
         .alert(
             "Tale virker ikke lige nu",
             isPresented: Binding(
@@ -79,7 +96,7 @@ struct Composer: View {
                 .contentShape(.circle)
         }
         .glassEffect(.regular.interactive(), in: .circle)
-        .disabled(pictures.count >= Self.mostPictures)
+        .disabled(pictures.count + loading >= Self.mostPictures)
         .accessibilityLabel("Tilføj billede")
     }
 
@@ -109,6 +126,7 @@ struct Composer: View {
                 .symbolEffect(.pulse)
         } else if canSend {
             round("Send", icon: "arrow.up", action: send)
+                .disabled(!isReady || loading > 0)
         } else {
             round("Tal i stedet", icon: "mic.fill") {
                 textBeforeDictation = text
@@ -153,17 +171,29 @@ struct Composer: View {
                     .accessibilityLabel("Fjern billedet")
                 }
             }
+            ForEach(0..<loading, id: \.self) { _ in
+                ProgressView()
+                    .frame(width: 64, height: 64)
+                    .background(.fill.tertiary, in: .rect(cornerRadius: 14))
+                    .accessibilityLabel("Henter billedet")
+            }
         }
     }
 
-    private func add(_ data: Data) async {
-        guard let picture = await Picture.make(from: data), pictures.count < Self.mostPictures
-        else { return }
+    private func add(_ load: () async -> Data?) async {
+        guard pictures.count + loading < Self.mostPictures else { return }
+        loading += 1
+        defer { loading -= 1 }
+        guard let data = await load(), let picture = await Picture.make(from: data) else {
+            pictureFailed = true
+            return
+        }
         pictures.append(picture)
     }
 
     private func send() {
         guard onSend(text, pictures.map(\.jpeg)) else { return }
+        dictation.cancel()
         text = ""
         pictures = []
     }

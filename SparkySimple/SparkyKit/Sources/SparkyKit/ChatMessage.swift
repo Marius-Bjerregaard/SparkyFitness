@@ -1,6 +1,6 @@
 import Foundation
 
-public struct MessagePart: Sendable, Hashable {
+public struct MessagePart: Sendable, Hashable, Codable {
     public var json: JSONValue
 
     public init(_ json: JSONValue) {
@@ -46,8 +46,8 @@ public struct MessagePart: Sendable, Hashable {
     }
 }
 
-public struct ChatMessage: Sendable, Hashable, Identifiable {
-    public enum Role: String, Sendable {
+public struct ChatMessage: Sendable, Hashable, Identifiable, Codable {
+    public enum Role: String, Sendable, Codable {
         case user, assistant
     }
 
@@ -101,6 +101,14 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         parts.filter { $0.state == "approval-requested" }
     }
 
+    /// Whether something may have been logged or changed on the way here.
+    var hasChanges: Bool {
+        parts.contains { part in
+            guard let call = ToolCall(part), case .change = call.kind else { return false }
+            return call.status == .done || call.status == .running
+        }
+    }
+
     public var isCoachMessage: Bool { metadata["custom"]?["coach"]?.object != nil }
 
     public var coachName: String? {
@@ -122,12 +130,12 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
     }
 
     /// Calls nobody answered do not run once the conversation moves on.
-    mutating func settleOpenCalls() {
+    mutating func settleOpenCalls(_ reason: String = "Did not run.") {
         let open = ["approval-requested", "input-streaming", "input-available"]
         for index in parts.indices where parts[index].isTool {
             guard let state = parts[index].state, open.contains(state) else { continue }
             parts[index].set("state", "output-error")
-            parts[index].set("errorText", "Did not run.")
+            parts[index].set("errorText", .string(reason))
             parts[index].set("approval", nil)
             if parts[index].json["input"] == nil { parts[index].set("input", [:]) }
         }

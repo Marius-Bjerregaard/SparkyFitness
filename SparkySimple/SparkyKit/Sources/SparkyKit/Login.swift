@@ -183,9 +183,12 @@ public struct LoginClient: Sendable {
         // hands it over on a page of its own before going to the provider.
         var query = ["authorizationURL": authorization]
         query["oauthState"] = CookieHeader.value(ofCookieEndingWith: "oauth_state", in: cookies)
+        // The provider sends the browser back to the server's public address, so
+        // the cookie has to be set there, also when a home address was typed.
+        let publicURL = URL(string: server.origin) ?? server.url
         guard
             let url = try SparkyAPI.request(
-                "GET", "/api/auth/expo-authorization-proxy", server: server.url, query: query
+                "GET", "/api/auth/expo-authorization-proxy", server: publicURL, query: query
             ).url
         else { throw SparkyError.ssoFailed }
         return url

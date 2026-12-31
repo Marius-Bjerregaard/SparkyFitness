@@ -18,7 +18,6 @@ struct TodayBar: View {
                 ($0 / 1000).formatted(.number.precision(.fractionLength(1)))
             }
         }
-        .padding(.horizontal)
         .padding(.vertical, 8)
     }
 

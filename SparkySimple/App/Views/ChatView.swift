@@ -5,6 +5,8 @@ import SwiftUI
 struct ChatView: View {
     let session: Session
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var toneProblem: String?
     @State private var draft = ""
     @State private var showsSettings = false
     @State private var position = ScrollPosition(edge: .bottom)
@@ -24,8 +26,11 @@ struct ChatView: View {
                 }
                 if chat.phase == .waiting { waiting }
                 if chat.needsAIService { missingAI }
-                if let problem = chat.problem { trouble(problem) }
+                if let problem = chat.problem { Text(problem).foregroundStyle(.secondary) }
+                if chat.canRetry || chat.canTakeBack { wayOut }
                 if showsToneQuestion { toneQuestion }
+                // Fixed at the top, large text would leave no room to read.
+                if typeSize.isAccessibilitySize { TodayBar(today: session.today) }
             }
             .padding()
         }
@@ -38,7 +43,8 @@ struct ChatView: View {
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaBar(edge: .bottom) {
             Composer(
-                isBusy: chat.phase == .waiting || chat.phase == .answering, text: $draft,
+                isBusy: chat.phase == .waiting || chat.phase == .answering,
+                isReady: chat.phase == .idle, text: $draft,
                 onSend: { send($0, pictures: $1) }, onStop: chat.stop)
         }
         .sheet(isPresented: $showsSettings) { SettingsView(session: session) }
@@ -47,7 +53,7 @@ struct ChatView: View {
             Task { await session.refreshToday() }
         }
         .onChange(of: chat.isLoggedOut) { _, loggedOut in
-            if loggedOut { model.logOut() }
+            if loggedOut { model.logOut(keepingUnsent: true) }
         }
     }
 
@@ -76,7 +82,9 @@ struct ChatView: View {
             }
             .padding(.leading)
             .padding(.trailing, 6)
-            TodayBar(today: session.today)
+            if !typeSize.isAccessibilitySize {
+                TodayBar(today: session.today).padding(.horizontal)
+            }
         }
         .padding(.bottom, 4)
         .background(.background)
@@ -130,12 +138,16 @@ struct ChatView: View {
         .foregroundStyle(.secondary)
     }
 
-    private func trouble(_ text: String) -> some View {
-        VStack(alignment: .leading) {
-            Text(text).foregroundStyle(.secondary)
-            Button("Prøv igen") { chat.retry() }
-                .buttonStyle(.bordered)
+    private var wayOut: some View {
+        HStack {
+            if chat.canRetry { Button("Prøv igen") { chat.retry() } }
+            if chat.canTakeBack {
+                Button("Ret beskeden") {
+                    draft = [chat.takeBack(), draft].filter { !$0.isEmpty }.joined(separator: " ")
+                }
+            }
         }
+        .buttonStyle(.bordered)
     }
 
     private var showsToneQuestion: Bool {
@@ -153,15 +165,17 @@ struct ChatView: View {
                 Button("Nej tak") { session.toneAsked = true }
                     .buttonStyle(.bordered)
                 Button("Ja tak") {
+                    toneProblem = nil
                     Task {
                         do { try await session.setKindTone(true) } catch {
-                            chat.problem = error.localizedDescription
+                            toneProblem = error.localizedDescription
                         }
                     }
                 }
                 .buttonStyle(.borderedProminent)
             }
             .controlSize(.large)
+            if let toneProblem { Text(toneProblem).foregroundStyle(.secondary) }
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)

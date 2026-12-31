@@ -4,9 +4,12 @@ public enum SparkyError: Error, Equatable, LocalizedError {
     case invalidAddress
     case notASparkyServer
     case unreachable
+    case insecure
+    case tooLarge
     case unauthorized
     case wrongLogin
     case wrongCode
+    case codeExpired
     case mfaEnrollmentRequired
     case ssoFailed
     case tooManyAttempts
@@ -20,12 +23,18 @@ public enum SparkyError: Error, Equatable, LocalizedError {
             "Der svarer ikke en SparkyFitness-server på den adresse."
         case .unreachable:
             "Der er ingen forbindelse til din server."
+        case .insecure:
+            "Forbindelsen er ikke sikker nok til iPhone. Brug https med et gyldigt certifikat eller serverens IP-adresse."
+        case .tooLarge:
+            "Beskeden fylder for meget til din server. Prøv med færre billeder."
         case .unauthorized:
             "Du er blevet logget ud. Log ind igen."
         case .wrongLogin:
             "E-mail eller adgangskode passer ikke."
         case .wrongCode:
             "Koden passer ikke. Prøv igen."
+        case .codeExpired:
+            "Koden er udløbet. Log ind igen, så får du en ny."
         case .mfaEnrollmentRequired:
             "Din server kræver totrinslogin. Slå det til på hjemmesiden først."
         case .ssoFailed:

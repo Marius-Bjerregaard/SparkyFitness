@@ -28,6 +28,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Build the app and tests
+        working-directory: SparkySimple
+        run: |
+          xcodebuild build-for-testing -project SparkySimple.xcodeproj \
+            -scheme SparkySimple -derivedDataPath /tmp/derived \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet
+
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -45,13 +52,6 @@ jobs:
       - name: Test SparkyKit
         working-directory: SparkySimple/SparkyKit
         run: swift test
-
-      - name: Build the app and tests
-        working-directory: SparkySimple
-        run: |
-          xcodebuild build-for-testing -project SparkySimple.xcodeproj \
-            -scheme SparkySimple -derivedDataPath /tmp/derived \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet
 
       - name: Use the app
         working-directory: SparkySimple

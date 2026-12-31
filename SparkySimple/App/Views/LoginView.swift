@@ -50,8 +50,7 @@ struct LoginView: View {
             .disabled(isWorking)
             .overlay { if isWorking { ProgressView() } }
             .toolbar {
-                if case .server = step {
-                } else {
+                if canGoBack {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Tilbage", systemImage: "chevron.left") {
                             problem = nil
@@ -61,6 +60,10 @@ struct LoginView: View {
                 }
             }
         }
+    }
+
+    private var canGoBack: Bool {
+        if case .server = step { false } else { true }
     }
 
     private var intro: String {

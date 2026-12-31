@@ -8,7 +8,7 @@ import React, {
 import { toastIfKeptOnPhone } from '../offline/savedOnPhoneToast';
 import { queuedCount } from '../offline/wellnessQueue';
 import { useTranslation } from 'react-i18next';
-import i18n from '../localization/i18n';
+import { useAppLocale } from '../localization/i18n';
 import {
   View,
   Text,
@@ -190,6 +190,7 @@ function fieldDiffers(
 
 const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const fieldLabel = React.useCallback(
     (key: FieldKey, fallback: string) => {
       switch (key) {
@@ -1580,10 +1581,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
       ? t('date.today', { defaultValue: 'Today' })
       : selectedDate === addDays(getTodayDate(), -1)
         ? t('date.yesterday', { defaultValue: 'Yesterday' })
-        : formatDate(
-            selectedDate,
-            i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US'
-          );
+        : formatDate(selectedDate, appLocale);
 
   return (
     <View className="flex-1 bg-background">

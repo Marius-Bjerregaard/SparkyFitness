@@ -80,6 +80,8 @@ const FoodPhotoIntroScreen: React.FC<Props> = ({ navigation, route }) => {
         <View className="flex-row items-center px-4 py-2">
           <TouchableOpacity
             onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back', { defaultValue: 'Back' })}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             className="p-2"
           >

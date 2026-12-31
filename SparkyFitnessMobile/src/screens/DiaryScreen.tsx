@@ -1,3 +1,4 @@
+import { useAppLocale } from '../localization';
 import { useCopyTime } from '../hooks/useCopyTime';
 import ShareRow from '../components/share/ShareRow';
 import DiaryMealSections, {
@@ -148,10 +149,8 @@ type DiaryScreenProps = CompositeScreenProps<
 >;
 
 const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
-  const { t, i18n: translationI18n } = useTranslation();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const insets = useSafeAreaInsets();
   const verticalBar = useVerticalBar();
   // A live activity lengthens the status cluster in a side-bar pose and can

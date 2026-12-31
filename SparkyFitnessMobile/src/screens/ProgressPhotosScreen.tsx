@@ -19,7 +19,7 @@ import {
 import Toast from 'react-native-toast-message';
 import { formatSignedWeightChange } from '@workspace/shared';
 import { useCSSVariable } from 'uniwind';
-import i18n from '../localization/i18n';
+import i18n, { useAppLocale } from '../localization/i18n';
 import Icon from '../components/Icon';
 import SafeImage from '../components/SafeImage';
 import ProgressPhotoViewer from '../components/ProgressPhotoViewer';
@@ -121,7 +121,7 @@ interface TimelineRow {
  */
 const ProgressPhotosScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t } = useTranslation();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const [accentPrimary, mutedColor] = useCSSVariable([
     '--color-accent-primary',
     '--color-icon-decorative',

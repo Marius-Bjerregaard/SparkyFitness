@@ -31,6 +31,7 @@ import {
 import { fetch as expoFetch } from 'expo/fetch';
 import ChatScreen from '../../src/screens/ChatScreen';
 import { getActiveServerConfig } from '../../src/services/storage';
+import { notifySessionExpired } from '../../src/services/api/authService';
 import { useActiveAiServiceSetting, useChatHistory } from '../../src/hooks';
 import { useAppPreferencesStore } from '../../src/stores/appPreferencesStore';
 
@@ -174,7 +175,7 @@ const mockAuiListeners = new Map<string, Set<() => void>>();
 
 jest.mock('@assistant-ui/react-native', () => {
   const React = require('react');
-  const { View, Text, Pressable } = require('react-native');
+  const { View, Pressable } = require('react-native');
   const Box = ({ children, style }: any) =>
     React.createElement(View, { style }, children);
   return {
@@ -358,10 +359,6 @@ jest.mock('@assistant-ui/react-native', () => {
         return children;
       },
     },
-    ErrorPrimitive: {
-      Root: Box,
-      Message: (props: any) => React.createElement(Text, props),
-    },
     ActionBarPrimitive: {
       Reload: ({ children }: any) => React.createElement(View, null, children),
       Copy: ({ children, copyToClipboard }: any) => {
@@ -405,6 +402,7 @@ jest.mock('../../src/services/storage', () => ({
 
 jest.mock('../../src/services/api/authService', () => ({
   getAuthHeaders: jest.fn(() => ({})),
+  notifySessionExpired: jest.fn(),
 }));
 
 jest.mock('../../src/services/api/apiClient', () => ({
@@ -477,6 +475,7 @@ const mockUseChatHistory = useChatHistory as jest.MockedFunction<
 
 const mockNavigation = {
   goBack: jest.fn(),
+  navigate: jest.fn(),
   setOptions: jest.fn(),
   // Returns an unsubscribe; ChatScreen subscribes to 'transitionEnd' to defer
   // the composer's autofocus until the push transition settles.
@@ -582,7 +581,9 @@ describe('ChatScreen config gating', () => {
       isLoading: false,
     } as any);
     const { findByText } = renderScreen();
-    expect(await findByText(/No active AI provider/i)).toBeTruthy();
+    expect(await findByText(/No active AI service/i)).toBeTruthy();
+    fireEvent.press(await findByText('AI settings'));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('AiSettings');
   });
 });
 
@@ -648,6 +649,69 @@ describe('ChatScreen thread', () => {
         text2: 'bad config',
       })
     );
+  });
+
+  it('asks for a new sign-in when the server rejects the login', async () => {
+    mockGetActiveServerConfig.mockResolvedValue({
+      ...SERVER_CONFIG,
+      authType: 'session',
+    });
+    const { findByTestId } = renderScreen();
+    await findByTestId('composer-send');
+
+    act(() => {
+      (global as any).__mockCapturedOnError(
+        Object.assign(new Error('{"error":"Unauthorized"}'), {
+          statusCode: 401,
+        })
+      );
+    });
+
+    expect(notifySessionExpired).toHaveBeenCalledWith('srv-1');
+    expect(Toast.show).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text2: expect.stringContaining('Sign in again'),
+      })
+    );
+  });
+
+  it('explains a failed turn in the thread with Retry and AI settings', async () => {
+    photoTestState.__mockChatIsEmpty = false;
+    photoTestState.__mockMessageState = {
+      id: 'failed-1',
+      role: 'assistant',
+      isLast: true,
+      status: {
+        type: 'incomplete',
+        reason: 'error',
+        error: {
+          code: 'AI_APICallError',
+          message: '{"error":"API key missing for selected AI service."}',
+          statusCode: 422,
+        },
+      },
+      content: [],
+      parts: [],
+      attachments: [],
+    };
+    const screen = renderScreen();
+
+    expect(await screen.findByText(/no valid API key/)).toBeTruthy();
+    expect(screen.queryByText(/\{"error"/)).toBeNull();
+    // One Retry, in the notice, and no empty answer bubble above it.
+    expect(screen.getAllByText('Retry')).toHaveLength(1);
+    expect(screen.queryByTestId('assistant-message-bubble')).toBeNull();
+    fireEvent.press(screen.getByText('AI settings'));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('AiSettings');
+
+    // An older failure keeps its text but cannot be retried.
+    photoTestState.__mockMessageState = {
+      ...photoTestState.__mockMessageState,
+      isLast: false,
+    };
+    screen.rerenderThread();
+    expect(screen.getByText(/no valid API key/)).toBeTruthy();
+    expect(screen.queryByText('Retry')).toBeNull();
   });
 
   it('starts system dictation, shows a waveform, and streams transcript into the composer', async () => {
@@ -1803,7 +1867,9 @@ describe('ChatScreen history seeding', () => {
         if (timing === 'after lookup') await act(failure);
         await waitFor(() =>
           expect(Toast.show).toHaveBeenCalledWith(
-            expect.objectContaining({ text2: 'La connessione è stata persa.' })
+            expect.objectContaining({
+              text2: expect.stringContaining('Could not reach your server'),
+            })
           )
         );
         expect(Toast.show).toHaveBeenCalledTimes(1);
@@ -2790,7 +2856,7 @@ describe('ChatScreen coach thread without an AI provider', () => {
     expect((global as any).__mockCapturedMessages).toEqual(history);
     expect(screen.getByText(REPLY_HINT)).toBeTruthy();
     expect(screen.queryByTestId('composer-send')).toBeNull();
-    expect(screen.queryByText(/No active AI provider/i)).toBeNull();
+    expect(screen.queryByText(/No active AI service/i)).toBeNull();
   });
 
   it('offers no Retry, because nothing can answer', async () => {
@@ -2814,7 +2880,7 @@ describe('ChatScreen coach thread without an AI provider', () => {
   it('keeps the provider prompt for the Sparky chat and marks nothing read', async () => {
     const screen = renderScreen();
 
-    expect(await screen.findByText(/No active AI provider/i)).toBeTruthy();
+    expect(await screen.findByText(/No active AI service/i)).toBeTruthy();
     expect(screen.queryByText('You slept less this week.')).toBeNull();
     expect(mockCoaches.markRead).not.toHaveBeenCalled();
   });

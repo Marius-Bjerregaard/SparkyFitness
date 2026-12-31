@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 import { useQuery } from '@tanstack/react-query';
 import { useCSSVariable } from 'uniwind';
+import { useAppLocale } from '../localization';
 import Button from '../components/ui/Button';
 import FoodNutritionSummary from '../components/FoodNutritionSummary';
 import LiveDailyTotalsStrip, {
@@ -69,10 +70,8 @@ function saveFoodPayloadToDisplayValues(p: SaveFoodPayload): FoodDisplayValues {
 type Props = FoodPhotoFlowScreenProps<'LogEntry'>;
 
 const FoodPhotoLogEntryScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { t, i18n: translationI18n } = useTranslation();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const insets = useSafeAreaInsets();
   const scrollDailyTotals = useWrapLiveDailyTotals();
   const textPrimary = useCSSVariable('--color-text-primary') as string;

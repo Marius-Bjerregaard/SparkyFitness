@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 import { useCSSVariable } from 'uniwind';
+import { useAppLocale } from '../localization';
 import FooterActionBar from '../components/FooterActionBar';
 import Icon from '../components/Icon';
 import StatusView from '../components/StatusView';
@@ -55,10 +56,10 @@ const PlanCard: React.FC<PlanCardProps> = ({
   onOpen,
   onDelete,
 }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [accentColor] = useCSSVariable(['--color-accent-primary']) as [string];
   const { shareProgram, isSharing } = useShareWorkoutProgram();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const { updateWorkoutPlanAsync, isPending: isToggling } =
     useUpdateWorkoutPlan(plan.id);
   const weekdays = useMemo(

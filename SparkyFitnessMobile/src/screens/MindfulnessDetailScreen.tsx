@@ -167,6 +167,7 @@ const MindfulnessDetailScreen: React.FC<Props> = ({ route, navigation }) => {
         <Button
           variant="ghost"
           onPress={() => navigation.goBack()}
+          accessibilityLabel={t('common.back', { defaultValue: 'Back' })}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           className="py-0 px-0"
         >

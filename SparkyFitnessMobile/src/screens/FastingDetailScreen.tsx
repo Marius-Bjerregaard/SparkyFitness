@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 import Toast from 'react-native-toast-message';
 
+import { useAppLocale } from '../localization';
 import Icon from '../components/Icon';
 import Button from '../components/ui/Button';
 import SegmentedControl from '../components/SegmentedControl';
@@ -82,10 +83,8 @@ const DetailRow: React.FC<{
 );
 
 const FastingDetailScreen: React.FC<Props> = ({ navigation }) => {
-  const { t, i18n: translationI18n } = useTranslation();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const { preferences } = usePreferences();
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');
@@ -201,6 +200,7 @@ const FastingDetailScreen: React.FC<Props> = ({ navigation }) => {
       <Button
         variant="ghost"
         onPress={() => navigation.goBack()}
+        accessibilityLabel={t('common.back', { defaultValue: 'Back' })}
         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         className="py-0 px-0"
       >

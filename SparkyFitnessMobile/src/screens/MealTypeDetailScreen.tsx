@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
+import { useAppLocale } from '../localization';
 import FoodNutritionSummary from '../components/FoodNutritionSummary';
 import ServingAdjustSheet, {
   type ServingAdjustSheetRef,
@@ -49,11 +50,9 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
   navigation,
   route,
 }) => {
-  const { t, i18n: translationI18n } = useTranslation();
+  const { t } = useTranslation();
   const energyUnit = useEnergyUnit();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const dateLocale = useAppLocale();
   const { date, mealType, mealTypeId, mealLabel } = route.params;
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');

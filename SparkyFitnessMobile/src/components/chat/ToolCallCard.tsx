@@ -111,6 +111,8 @@ export default function ToolCallCard({ part }: { part: ToolCallMessagePart }) {
         <>
           <Pressable
             onPress={() => setExpanded((value) => !value)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded }}
             className="flex-row items-center gap-2 px-3 py-2"
           >
             {header}

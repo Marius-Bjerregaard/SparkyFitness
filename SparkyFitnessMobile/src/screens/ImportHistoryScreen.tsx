@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeepAwake } from 'expo-keep-awake';
 
+import { useAppLocale } from '../localization';
 import Button from '../components/ui/Button';
 import SettingsRow, { SettingsRowGroup } from '../components/SettingsRow';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
@@ -282,7 +283,7 @@ const ProgressSummary: React.FC<ProgressSummaryProps> = ({
 };
 
 const ImportHistoryScreen: React.FC<ImportHistoryScreenProps> = () => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');
   const usesNativeHeader = useNativeIOSHeadersActive();
@@ -332,7 +333,7 @@ const ImportHistoryScreen: React.FC<ImportHistoryScreenProps> = () => {
 
   const startDisabled = !isHealthStoreInitialized || syncClaimed;
   const idleNotice = idleNoticeCopy(t, lastOutcome);
-  const locale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const locale = useAppLocale();
 
   // Live progress while a run is importing; the checkpoint carries the same
   // numbers across a remount so a paused run still shows where it stopped.

@@ -43,6 +43,7 @@ import {
   type ServerConfig,
 } from '../services/storage';
 import { addLog } from '../services/LogService';
+import { browserSignInErrorMessage } from '../utils/signInErrorMessage';
 import { useSideInsets } from '../hooks/useVerticalBar';
 import ForgotPasswordLink from './ForgotPasswordLink';
 
@@ -74,6 +75,9 @@ const ReauthModal: React.FC<ReauthModalProps> = ({
   const scrollViewRef = useRef<ScrollViewInstance>(null);
   const [config, setConfig] = useState<ServerConfig | null>(null);
   const [authSettings, setAuthSettings] = useState<AuthSettings | null>(null);
+  // The sign-in options shown are a guess, because the server did not send them.
+  const [settingsFailed, setSettingsFailed] = useState(false);
+  const [settingsAttempt, setSettingsAttempt] = useState(0);
 
   // Form state
   const [email, setEmail] = useState('');
@@ -104,6 +108,7 @@ const ReauthModal: React.FC<ReauthModalProps> = ({
       setStep('credentials');
       setMfaCode('');
       setEmailOtpSent(false);
+      setSettingsFailed(false);
     }
   }
 
@@ -160,6 +165,7 @@ const ReauthModal: React.FC<ReauthModalProps> = ({
         );
         if (isMounted) {
           setAuthSettings(settings);
+          setSettingsFailed(false);
         }
       } catch {
         if (isMounted) {
@@ -169,6 +175,7 @@ const ReauthModal: React.FC<ReauthModalProps> = ({
             oidc: { enabled: false, providers: [] },
             signup_disabled: false,
           });
+          setSettingsFailed(true);
         }
       }
     };
@@ -176,7 +183,7 @@ const ReauthModal: React.FC<ReauthModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [visible, config]);
+  }, [visible, config, settingsAttempt]);
 
   const saveSessionConfig = async (sessionToken: string) => {
     if (!config) return;
@@ -299,19 +306,7 @@ const ReauthModal: React.FC<ReauthModalProps> = ({
       clearPendingProxyHeaders();
       onLoginSuccess();
     } catch (err) {
-      if (err instanceof Error) {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      } else {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      }
+      setError(browserSignInErrorMessage(err, t));
     } finally {
       setLoading(false);
     }
@@ -347,19 +342,7 @@ const ReauthModal: React.FC<ReauthModalProps> = ({
         onLoginSuccess();
       }
     } catch (err) {
-      if (err instanceof Error) {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      } else {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      }
+      setError(browserSignInErrorMessage(err, t));
     } finally {
       setLoading(false);
     }
@@ -556,6 +539,30 @@ const ReauthModal: React.FC<ReauthModalProps> = ({
                     >
                       {config.url}
                     </Text>
+                  </View>
+                )}
+
+                {settingsFailed && (
+                  <View className="mb-3 items-center gap-1">
+                    <Text className="text-sm text-text-secondary text-center">
+                      {t('auth.optionsNotLoaded', {
+                        defaultValue:
+                          'Could not load the sign-in options from this server, so an SSO button may be missing.',
+                      })}
+                    </Text>
+                    <Button
+                      variant="ghost"
+                      onPress={() => {
+                        setSettingsFailed(false);
+                        setSettingsAttempt((attempt) => attempt + 1);
+                      }}
+                      className="py-2"
+                      textClassName="text-sm"
+                    >
+                      {t('auth.reloadOptions', {
+                        defaultValue: 'Load sign-in options again',
+                      })}
+                    </Button>
                   </View>
                 )}
 

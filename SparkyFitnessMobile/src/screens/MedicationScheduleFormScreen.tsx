@@ -10,6 +10,7 @@ import {
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
+import { useAppLocale } from '../localization';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import BottomSheetPicker from '../components/BottomSheetPicker';
 import SettingsRow, { SettingsRowGroup } from '../components/SettingsRow';
@@ -166,10 +167,8 @@ function baseFromSchedule(existing?: MedicationSchedule): FormState {
 const MedicationScheduleFormScreen: React.FC<
   MedicationScheduleFormScreenProps
 > = ({ route, navigation }) => {
-  const { t, i18n: translationI18n } = useTranslation();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const { medicationId, scheduleId } = route.params;
   const isEditing = !!scheduleId;
   const { preferences } = usePreferences();

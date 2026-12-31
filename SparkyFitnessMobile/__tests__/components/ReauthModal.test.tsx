@@ -8,6 +8,7 @@ import {
   requestPasswordReset,
   type AuthSettings,
 } from '../../src/services/api/authService';
+import { LoginError } from '../../src/services/api/authErrors';
 import {
   getAllServerConfigs,
   saveServerConfig,
@@ -265,6 +266,47 @@ describe('ReauthModal', () => {
 
     expect(result.getByPlaceholderText('email@example.com')).toBeTruthy();
     expect(result.getByText('Sign In')).toBeTruthy();
+  });
+
+  it('can load the sign-in options again, so an SSO button comes back', async () => {
+    mockFetchAuthSettings
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(oidcAuthSettings);
+    const result = renderModal();
+    await flushAsync();
+    expect(result.queryByText('Sign in with Google')).toBeNull();
+
+    await act(async () => {
+      fireEvent.press(result.getByText('Load sign-in options again'));
+    });
+
+    expect(result.getByText('Sign in with Google')).toBeTruthy();
+    expect(result.queryByText('Load sign-in options again')).toBeNull();
+  });
+
+  it.each([
+    [
+      new LoginError('cancelled', undefined, 'notFinished'),
+      /not finished in the browser/,
+    ],
+    [
+      new LoginError('timeout', undefined, 'unreachable'),
+      /Could not connect to server/,
+    ],
+    [new LoginError('Invalid provider', 500), /error 500/],
+    [new Error('storage'), /Authentication failed/],
+  ])('says why an SSO sign-in failed (%s)', async (failure, expected) => {
+    mockFetchAuthSettings.mockResolvedValue(oidcAuthSettings);
+    mockLoginWithOidc.mockRejectedValue(failure);
+    const result = renderModal();
+    await flushAsync();
+
+    await act(async () => {
+      fireEvent.press(result.getByText('Sign in with Google'));
+    });
+
+    expect(result.getByText(expected)).toBeTruthy();
+    expect(mockSaveServerConfig).not.toHaveBeenCalled();
   });
 
   it('calls onSwitchToApiKey with the selected config', async () => {

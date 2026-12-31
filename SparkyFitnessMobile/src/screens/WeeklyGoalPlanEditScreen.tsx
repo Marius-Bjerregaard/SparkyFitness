@@ -3,6 +3,7 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
 import { useCSSVariable } from 'uniwind';
+import { useAppLocale } from '../localization';
 import BottomSheetPicker from '../components/BottomSheetPicker';
 import CalendarSheet, {
   type CalendarSheetRef,
@@ -104,8 +105,8 @@ interface PlanFormProps {
 }
 
 const PlanForm: React.FC<PlanFormProps> = ({ plan, presets, onDone }) => {
-  const { t, i18n } = useTranslation();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const { createPlan, updatePlan, isPending } = useWeeklyGoalPlanMutations();
   const [draft, setDraft] = useState<WeeklyGoalPlan>(plan);
   const startSheetRef = useRef<CalendarSheetRef>(null);

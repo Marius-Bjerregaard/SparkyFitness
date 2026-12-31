@@ -2,6 +2,7 @@ import React from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
+import { useAppLocale } from '../localization';
 import Button from './ui/Button';
 import { useWeeklyGoalPlanMutations } from '../hooks/useGoals';
 import { usePreferences } from '../hooks/usePreferences';
@@ -30,8 +31,8 @@ const WeeklyGoalPlansSection: React.FC<WeeklyGoalPlansSectionProps> = ({
   onCreate,
   onEdit,
 }) => {
-  const { t, i18n } = useTranslation();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const { deletePlan, isPending } = useWeeklyGoalPlanMutations();
   const { preferences } = usePreferences();
   // Same day as web, which uses the profile timezone.

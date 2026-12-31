@@ -7,7 +7,10 @@ import {
   utcToLocalDateTimeInput,
   type SharedCycleTestEntry,
 } from '@workspace/shared';
-import { formatLocalizedNumber } from '../../../localization/i18n';
+import {
+  formatLocalizedNumber,
+  useAppLocale,
+} from '../../../localization/i18n';
 import { useCycleTests } from '../../../hooks/useCycleTests';
 import { useCycleHistory } from '../../../hooks/useCycleHistory';
 import { usePreferences } from '../../../hooks/usePreferences';
@@ -28,8 +31,8 @@ const CycleTestsSection: React.FC<CycleTestsSectionProps> = ({
   date,
   onPositivePregnancyTest,
 }) => {
-  const { t, i18n } = useTranslation();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const { preferences } = usePreferences();
   const timezone =
     preferences?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;

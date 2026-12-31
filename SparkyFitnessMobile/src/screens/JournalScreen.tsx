@@ -20,6 +20,7 @@ import {
   type JournalEntryResponse,
   type JournalEntryStatusFilter,
 } from '@workspace/shared';
+import { useAppLocale } from '../localization';
 import CalendarSheet, {
   type CalendarSheetRef,
 } from '../components/CalendarSheet';
@@ -71,12 +72,12 @@ function stripJournalPhotoMarkdown(markdown: string): string {
 }
 
 const JournalScreen: React.FC = () => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const today = useMemo(() => todayDayString(), []);
   const usesNativeHeader = useNativeIOSHeadersActive();
   const headerTitle = t('navigation.journal', { defaultValue: 'Journal' });
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const {
     defaultColor: nativeHeaderActionColor,
     saveColor: nativeHeaderSaveColor,

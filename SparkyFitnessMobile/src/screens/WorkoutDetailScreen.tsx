@@ -54,7 +54,7 @@ import {
   getWorkoutSessionStatusLabel,
   normalizeWeightUnit,
 } from '../utils/workoutSession';
-import { formatLocalizedNumber } from '../localization';
+import { formatLocalizedNumber, useAppLocale } from '../localization';
 import {
   useDeleteWorkout,
   useUpdateWorkout,
@@ -145,11 +145,9 @@ const SESSION_STATUS_COLORS: Record<string, string> = {
 type Props = RootStackScreenProps<'WorkoutDetail'>;
 
 const WorkoutDetailScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { t, i18n: translationI18n } = useTranslation();
+  const { t } = useTranslation();
   const energyUnit = useEnergyUnit();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const dateLocale = useAppLocale();
   const [session, setSession] = useState(route.params.session);
   const [sessionAccount] = useState(accountGeneration);
   // Time in each zone across the whole workout, from the zones the watch

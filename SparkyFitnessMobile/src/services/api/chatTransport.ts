@@ -9,7 +9,11 @@ type Seed = NonNullable<
 // NSURLSession reports translated strings, sometimes after the app is active
 // again. Mark failures at the Expo I/O boundary, before the SDK decodes SSE.
 // Provider errors are valid SSE data and retain their original SDK behavior.
-export class ChatConnectionError extends Error {}
+export class ChatConnectionError extends Error {
+  // assistant-ui keeps only the name, as the error's code, on the message.
+  static readonly errorName = 'ChatConnectionError';
+  override name = ChatConnectionError.errorName;
+}
 export class PrematureChatClose extends ChatConnectionError {}
 function connectionError(error: unknown) {
   if (error instanceof Error && error.name === 'AbortError') return error;

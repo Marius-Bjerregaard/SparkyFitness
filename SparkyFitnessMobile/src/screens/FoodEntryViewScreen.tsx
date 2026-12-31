@@ -7,7 +7,11 @@ import React, {
 } from 'react';
 import ShareRow from '../components/share/ShareRow';
 import { useTranslation } from 'react-i18next';
-import { formatLocalizedNumber, getAppLocale } from '../localization';
+import {
+  formatLocalizedNumber,
+  getAppLocale,
+  useAppLocale,
+} from '../localization';
 import {
   View,
   Text,
@@ -191,11 +195,9 @@ const FoodEntryViewScreen: React.FC<FoodEntryViewScreenProps> = ({
   navigation,
   route,
 }) => {
-  const { t, i18n: translationI18n } = useTranslation();
+  const { t } = useTranslation();
   const energyUnit = useEnergyUnit();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const dateLocale = useAppLocale();
   const [entry, setEntry] = useState(route.params.entry);
   const [createdVariantOverride, setCreatedVariantOverride] =
     useState<FoodUnitVariant | null>(null);

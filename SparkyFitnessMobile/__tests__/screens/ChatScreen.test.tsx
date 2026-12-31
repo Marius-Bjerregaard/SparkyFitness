@@ -31,7 +31,7 @@ import {
 import { fetch as expoFetch } from 'expo/fetch';
 import ChatScreen from '../../src/screens/ChatScreen';
 import { getActiveServerConfig } from '../../src/services/storage';
-import { setOnSessionExpired } from '../../src/services/api/authService';
+import { notifySessionExpired } from '../../src/services/api/authService';
 import { useActiveAiServiceSetting, useChatHistory } from '../../src/hooks';
 import { useAppPreferencesStore } from '../../src/stores/appPreferencesStore';
 
@@ -175,7 +175,7 @@ const mockAuiListeners = new Map<string, Set<() => void>>();
 
 jest.mock('@assistant-ui/react-native', () => {
   const React = require('react');
-  const { View, Text, Pressable } = require('react-native');
+  const { View, Pressable } = require('react-native');
   const Box = ({ children, style }: any) =>
     React.createElement(View, { style }, children);
   return {
@@ -402,6 +402,7 @@ jest.mock('../../src/services/storage', () => ({
 
 jest.mock('../../src/services/api/authService', () => ({
   getAuthHeaders: jest.fn(() => ({})),
+  notifySessionExpired: jest.fn(),
 }));
 
 jest.mock('../../src/services/api/apiClient', () => ({
@@ -651,8 +652,6 @@ describe('ChatScreen thread', () => {
   });
 
   it('asks for a new sign-in when the server rejects the login', async () => {
-    const onExpired = jest.fn();
-    setOnSessionExpired(onExpired);
     mockGetActiveServerConfig.mockResolvedValue({
       ...SERVER_CONFIG,
       authType: 'session',
@@ -668,7 +667,7 @@ describe('ChatScreen thread', () => {
       );
     });
 
-    expect(onExpired).toHaveBeenCalledWith('srv-1');
+    expect(notifySessionExpired).toHaveBeenCalledWith('srv-1');
     expect(Toast.show).toHaveBeenCalledWith(
       expect.objectContaining({
         text2: expect.stringContaining('Sign in again'),
@@ -1868,7 +1867,9 @@ describe('ChatScreen history seeding', () => {
         if (timing === 'after lookup') await act(failure);
         await waitFor(() =>
           expect(Toast.show).toHaveBeenCalledWith(
-            expect.objectContaining({ text2: 'La connessione è stata persa.' })
+            expect.objectContaining({
+              text2: expect.stringContaining('Could not reach your server'),
+            })
           )
         );
         expect(Toast.show).toHaveBeenCalledTimes(1);

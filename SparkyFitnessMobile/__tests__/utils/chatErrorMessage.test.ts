@@ -6,6 +6,9 @@ import {
 import { describeChatError } from '../../src/utils/chatErrorMessage';
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
+jest.mock('@assistant-ui/react-ai-sdk', () => ({
+  AssistantChatTransport: class {},
+}));
 
 const describeIt = (error: unknown) => describeChatError(error, i18n.t);
 const httpError = (statusCode: number, message: string) => ({

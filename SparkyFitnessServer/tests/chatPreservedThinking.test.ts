@@ -377,19 +377,27 @@ describe('models that tie thinking to the request', () => {
 
   describe('after an Allow / Deny answer', () => {
     // First leg: enable tools, then a delete that waits for an answer.
-    const pause = async () => {
-      const requests = fakeAnthropic([
-        [enable('food')],
-        [removeEntry],
-        [text('Deleted.')],
-      ]);
+    const pause = async (
+      first: Block = enable('food'),
+      last: Block[][] = [[text('Deleted.')]]
+    ) => {
+      const requests = fakeAnthropic([[first], [removeEntry], ...last]);
       const chunks = await stream([plainMessage]);
       expect(errorsIn(chunks)).toEqual([]);
       expect(foodEntryService.deleteFoodEntry).not.toHaveBeenCalled();
-      const saved = vi
-        .mocked(chatRepository.saveChatHistory)
-        .mock.calls.map(([entry]) => entry)
-        .find((entry) => entry.messageType === 'assistant') as unknown as {
+      return { requests, answer: answerTo() };
+    };
+    // The saved reply with its waiting call allowed, as the client sends it.
+    const answerTo = () => {
+      const continued = vi
+        .mocked(chatRepository.saveApprovalContinuation)
+        .mock.calls.at(-1);
+      const saved = (continued
+        ? { ...continued[2], id: continued[0] }
+        : vi
+            .mocked(chatRepository.saveChatHistory)
+            .mock.calls.map(([entry]) => entry)
+            .find((entry) => entry.messageType === 'assistant')) as unknown as {
         id: string;
         parts: Array<Record<string, unknown>>;
         metadata: Record<string, unknown>;
@@ -401,7 +409,7 @@ describe('models that tie thinking to the request', () => {
         user_id: USER,
         message_type: 'assistant',
       } as never);
-      const answer = {
+      return {
         id: row.id,
         role: 'assistant',
         parts: row.parts.map((part) =>
@@ -414,7 +422,6 @@ describe('models that tie thinking to the request', () => {
             : part
         ),
       };
-      return { requests, answer };
     };
     const thinkingIn = (request: AnthropicRequest) =>
       request.messages
@@ -442,6 +449,35 @@ describe('models that tie thinking to the request', () => {
       expect(errorsIn(chunks)).toEqual([]);
       expect(foodEntryService.deleteFoodEntry).toHaveBeenCalledTimes(1);
       expect(thinkingIn(requests[2])).toHaveLength(0);
+    });
+
+    it('goes on after a tool that failed before the pause', async () => {
+      // The person sees another error text than the model did, and only that
+      // one is saved, so the thinking after it no longer fits.
+      const { requests, answer } = await pause(
+        call('toolu_bad', 'sparky_manage_food', { action: 'nonsense' })
+      );
+      const chunks = await stream([plainMessage, answer]);
+      expect(errorsIn(chunks)).toEqual([]);
+      expect(foodEntryService.deleteFoodEntry).toHaveBeenCalledTimes(1);
+      expect(requests).toHaveLength(3);
+    });
+
+    it('goes on after a second answer when the first had to drop thinking', async () => {
+      const second = { ...removeEntry, id: 'toolu_delete_2' };
+      const { requests, answer } = await pause(undefined, [
+        [second],
+        [text('Deleted.')],
+      ]);
+      vi.mocked(measurementRepository.getCustomCategories).mockResolvedValue([
+        { name: 'Grip', measurement_type: 'kg', frequency: 'Daily' },
+      ] as never);
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.now() + 2 * 24 * 60 * 60 * 1000);
+      expect(errorsIn(await stream([plainMessage, answer]))).toEqual([]);
+      expect(errorsIn(await stream([plainMessage, answerTo()]))).toEqual([]);
+      expect(requests).toHaveLength(4);
+      expect(foodEntryService.deleteFoodEntry).toHaveBeenCalledTimes(2);
     });
   });
 });

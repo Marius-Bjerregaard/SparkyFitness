@@ -406,7 +406,7 @@ For these models (`bindsThinkingToRequest` in `ai/modelCapabilities.ts`, service
 *   Every tool is in the request from the start. The ones that are not loaded carry `defer_loading`, which keeps them out of the model's context (`deferUnloadedTools` in `ai/fixedToolSurface.ts`).
 *   `sparky_enable_tools` answers with `tool_reference` blocks, and the provider loads those tools. There is no `prepareStep` widening.
 *   The system prompt holds the rules for all categories, and food and exercise use their full schemas when loaded. A new conversation therefore starts with a larger prompt.
-*   A reply that waits for an Allow / Deny answer saves a hash of its request in `metadata.thinkingRequest`. If the request is no longer the same when the user answers, the reply goes on without its earlier thinking.
+*   A reply that waits for an Allow / Deny answer saves a hash of its request in `metadata.thinkingRequest`. If the request is no longer the same when the user answers, or a tool failed before the pause (the saved error text is not the one the model read), the reply goes on without its earlier thinking.
 
 This escalation path is deliberately **disabled for manual selections** (section 2): a manual pick is a limit the user set on purpose, so instead of self-widening, the model points the user back to the tool selector.
 

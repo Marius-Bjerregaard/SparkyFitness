@@ -4361,10 +4361,17 @@ async function processChatMessageStream(
           categories: pickedCategories,
         }
       : undefined;
-    // Something else changed while the answer was awaited (settings, the day):
-    // thinking from before is no longer valid, and sending it fails the reply.
+    // Sending thinking that is no longer valid fails the reply. That is so when
+    // something else changed while the answer was awaited (settings, the day),
+    // and when a tool failed: the saved reply holds the error text shown to the
+    // person, not the one the model read.
     const keepsThinking =
-      !thinkingRequest || startedWith?.hash === thinkingRequest.hash;
+      !thinkingRequest ||
+      !continuation ||
+      (startedWith?.hash === thinkingRequest.hash &&
+        !continuation.parts.some(
+          (part) => 'state' in part && part.state === 'output-error'
+        ));
     const llmMessages = [
       ...historyWindow,
       ...(continuation
@@ -4665,7 +4672,14 @@ async function processChatMessageStream(
                   (part) =>
                     'state' in part && part.state === 'approval-requested'
                 )
-                  ? { thinkingRequest }
+                  ? {
+                      thinkingRequest: {
+                        ...thinkingRequest,
+                        // The saved reply still holds the thinking left out
+                        // here, so a later answer must leave it out too.
+                        hash: keepsThinking ? thinkingRequest.hash : '',
+                      },
+                    }
                   : {}),
                 custom: {
                   outsideSource: outsideSource(),

@@ -157,6 +157,48 @@ struct LiveServerTests {
         #expect(!settings.isKind)
     }
 
+    @Test func showsWhatACoachWrote() async throws {
+        let account = try await account()
+        let api = SparkyAPI(account: account)
+        try await api.call(
+            "PATCH", "/api/user-preferences/features", body: ["mobile": ["aiCoaches": true]])
+        let coach = try await api.call(
+            "POST", "/api/v2/coaches/custom",
+            body: [
+                "name": "Prøvecoach", "tool_categories": ["food"], "mode": "rules",
+                "enabled": true,
+                "rules": [
+                    "version": 1,
+                    "rules": [
+                        [
+                            "id": "p", "enabled": true, "when": "any",
+                            "conditions": [
+                                ["signal": "protein_pct_of_goal", "op": "lt", "value": 1000]
+                            ],
+                        ]
+                    ],
+                ],
+            ])
+        try await api.call("POST", "/api/v2/coaches/reset-today", body: [:])
+        let start = Date.now.addingTimeInterval(-5)
+        let sent = try await api.call("POST", "/api/v2/coaches/check-in-now", body: [:])
+        #expect(sent["sent"]?.double == 1)
+        #expect(try await api.unreadCoachMessages(since: start).first?.coach == "Prøvecoach")
+
+        let store = ChatStore(api: api, conversationID: UUID().uuidString)
+        await store.load()
+        #expect(store.messages.last?.coachName == "Prøvecoach")
+        #expect(try await api.unreadCoachMessages(since: start).isEmpty)
+
+        // The answer to a coach goes into the ordinary conversation.
+        store.send("Tak")
+        await store.settle()
+        #expect(store.problem == nil)
+        #expect(store.messages.last?.isCoachMessage == false)
+        let id = try #require(coach["id"]?.string)
+        try await api.call("DELETE", "/api/v2/coaches/custom/\(id)")
+    }
+
     @Test func waitsWhileTheServerIsGone() async throws {
         let account = Account(server: URL(string: "http://127.0.0.1:1")!, token: "x")
         let store = ChatStore(

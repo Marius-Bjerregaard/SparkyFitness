@@ -28,6 +28,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Start the simulator
+        run: xcrun simctl boot 'iPhone 17 Pro'
+
       - name: Build the app and tests
         working-directory: SparkySimple
         run: |
@@ -72,6 +75,7 @@ jobs:
           xcrun xcresulttool export attachments --path /tmp/result.xcresult \
             --output-path /tmp/pictures || true
           cp /tmp/sparkytest/server.log /tmp/pictures/ || true
+          python3 SparkySimple/testserver/pictures.py /tmp/pictures
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

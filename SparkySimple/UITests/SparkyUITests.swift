@@ -138,7 +138,9 @@ final class SparkyUITests: XCTestCase {
             print(app.debugDescription)
             picture("billedvaelger")
         }
-        photo.tap()
+        // The picker belongs to iOS, which reports its pictures as not tappable.
+        photo.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()
+        picture("billedvaelger")
         app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
         let remove = app.buttons["Fjern billedet"]
         XCTAssertTrue(remove.waitForExistence(timeout: 20))

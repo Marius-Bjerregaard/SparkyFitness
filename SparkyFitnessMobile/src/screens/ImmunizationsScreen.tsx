@@ -12,6 +12,7 @@ import {
   immunizationDueStatus,
   immunizationsWithOpenDueDates,
 } from '@workspace/shared';
+import { useAppLocale } from '../localization';
 import Button from '../components/ui/Button';
 import Icon from '../components/Icon';
 import { useRefetchOnFocus } from '../hooks/useRefetchOnFocus';
@@ -25,9 +26,9 @@ type Props = RootStackScreenProps<'Immunizations'>;
 
 /** The vaccines the user has had, newest first, with what is due or overdue. */
 const ImmunizationsScreen: React.FC<Props> = ({ navigation }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const { data, isLoading, isError, refetch } = useImmunizations();
   const today = useToday();
   useRefetchOnFocus(() => {

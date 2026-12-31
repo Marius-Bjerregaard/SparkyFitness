@@ -776,6 +776,17 @@ const clearSsoDanceCookies = async (): Promise<void> => {
   await SecureStore.deleteItemAsync(`${SSO_STORAGE_PREFIX}_session_data`);
 };
 
+/** Turns a request that got no answer at all into a LoginError that says so. */
+const orUnreachable = async <T>(request: Promise<T>): Promise<T> => {
+  try {
+    return await request;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    addLog(`[AuthService] SSO request got no answer: ${message}`, 'ERROR');
+    throw new LoginError(message, undefined, 'unreachable');
+  }
+};
+
 /**
  * Triggers the native OS-level browser session to log in via OIDC/SSO using
  * the official Better Auth Expo integration.
@@ -804,10 +815,12 @@ export const loginWithOidc = async (
 
   // Resolves only after the system-browser dance completes; the expo client
   // stores the session cookie relayed on the app-scheme redirect in SecureStore.
-  const { error } = await authClient.signIn.sso({
-    providerId,
-    callbackURL: SSO_CALLBACK_URL,
-  });
+  const { error } = await orUnreachable(
+    authClient.signIn.sso({
+      providerId,
+      callbackURL: SSO_CALLBACK_URL,
+    })
+  );
 
   if (error) {
     addLog(
@@ -824,15 +837,31 @@ export const loginWithOidc = async (
 
   // getSession sends the stored cookie; the response contains the RAW session
   // token, which is what apiClient's Bearer header / server authMiddleware expect.
-  const { data } = await authClient.getSession();
+  const { data, error: sessionError } = await orUnreachable(
+    authClient.getSession()
+  );
   const sessionToken = data?.session?.token;
 
   if (!sessionToken) {
+    if (sessionError) {
+      addLog(
+        `[AuthService] Reading the session after OIDC failed: ${sessionError.message ?? sessionError.statusText}`,
+        'ERROR'
+      );
+      throw new LoginError(
+        sessionError.message ?? 'SSO sign-in failed.',
+        sessionError.status
+      );
+    }
     addLog(
       '[AuthService] No session established after OIDC flow (cancelled or failed).',
       'ERROR'
     );
-    throw new LoginError('SSO sign-in was cancelled or did not complete.');
+    throw new LoginError(
+      'SSO sign-in was cancelled or did not complete.',
+      undefined,
+      'notFinished'
+    );
   }
 
   // config.sessionToken becomes the single source of truth from here on.
@@ -937,7 +966,9 @@ export const loginWithPasskey = async (
       'ERROR'
     );
     throw new LoginError(
-      'Passkey authentication cancelled or did not complete.'
+      'Passkey authentication cancelled or did not complete.',
+      undefined,
+      'notFinished'
     );
   }
 
@@ -947,7 +978,9 @@ export const loginWithPasskey = async (
       'ERROR'
     );
     throw new LoginError(
-      'Passkey authentication cancelled or did not complete.'
+      'Passkey authentication cancelled or did not complete.',
+      undefined,
+      'notFinished'
     );
   }
 
@@ -971,7 +1004,9 @@ export const loginWithPasskey = async (
   if (!sessionToken || !email) {
     addLog('[AuthService] No session details in redirect URL.', 'ERROR');
     throw new LoginError(
-      'Passkey authentication was cancelled or did not complete.'
+      'Passkey authentication was cancelled or did not complete.',
+      undefined,
+      'notFinished'
     );
   }
 

@@ -51,10 +51,8 @@ const MedicationDetailScreen: React.FC<MedicationDetailScreenProps> = ({
   route,
   navigation,
 }) => {
-  const { t, i18n: translationI18n } = useTranslation();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const { medicationId } = route.params;
   const { preferences } = usePreferences();
   const insets = useSafeAreaInsets();

@@ -4,6 +4,7 @@ import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { useCSSVariable } from 'uniwind';
 import type { InjectionEntry } from '@workspace/shared';
+import { useAppLocale } from '../../localization';
 import Icon from '../Icon';
 import WaitingMark from '../WaitingMark';
 import { useDeleteInjection, useInjections } from '../../hooks/useGlp1';
@@ -18,8 +19,8 @@ const RECENT_LIMIT = 10;
 const Glp1RecentInjectionsCard: React.FC<{ medicationId: string }> = ({
   medicationId,
 }) => {
-  const { t, i18n } = useTranslation();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const { preferences } = usePreferences();
   const { data: injections = [] } = useInjections(medicationId);
   const deleteInjection = useDeleteInjection();

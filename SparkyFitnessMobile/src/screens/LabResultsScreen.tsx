@@ -10,6 +10,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppLocale } from '../localization';
 import Button from '../components/ui/Button';
 import Icon from '../components/Icon';
 import LabStatusBadge from '../components/labs/LabStatusBadge';
@@ -31,9 +32,9 @@ type Props = RootStackScreenProps<'LabResults'>;
 
 /** The user's lab markers with their latest result and range status. */
 const LabResultsScreen: React.FC<Props> = ({ navigation }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const { markers, labels, isLoading, isError, refetch } = useLabMarkers();
   const deleteImports = useDeleteLabImports();
   const [view, setView] = useState<'marker' | 'date'>('marker');

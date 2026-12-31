@@ -5,6 +5,7 @@ import { useCSSVariable } from 'uniwind';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useAppLocale } from '../../localization';
 import Icon from '../Icon';
 import LabStatusBadge from './LabStatusBadge';
 import { useLabMarkers } from '../../hooks/useLabResults';
@@ -26,11 +27,11 @@ const MAX_ROWS = 4;
 const LabResultsCard: React.FC<{ navigation: LabResultsCardNavigation }> = ({
   navigation,
 }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [accentPrimary] = useCSSVariable(['--color-accent-primary']) as [
     string,
   ];
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const { markers } = useLabMarkers();
 
   const rows = useMemo(

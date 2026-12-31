@@ -10,6 +10,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import Toast from 'react-native-toast-message';
 import { useCSSVariable } from 'uniwind';
+import { useAppLocale } from '../../../localization';
 import {
   usePregnancyPhotos,
   usePregnancyPhotoMutations,
@@ -31,10 +32,8 @@ const BumpPhotoJournal: React.FC<BumpPhotoJournalProps> = ({
   pregnancyId,
   currentWeek,
 }) => {
-  const { t, i18n: translationI18n } = useTranslation();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const { photos, isLoading } = usePregnancyPhotos(pregnancyId);
   const { uploadAsync, isUploading, deleteAsync } =
     usePregnancyPhotoMutations();

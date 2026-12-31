@@ -8,6 +8,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useCSSVariable } from 'uniwind';
+import { useAppLocale } from '../localization';
 import Icon from './Icon';
 import type { IconName } from './Icon';
 import {
@@ -62,9 +63,9 @@ const DateNavigator: React.FC<DateNavigatorProps> = ({
   dateControls,
 }) => {
   // Subscribe to the reactive app language so the date label re-localizes
-  // immediately on a runtime PL <-> EN switch without an app restart.
-  const { t, i18n } = useTranslation();
-  const locale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  // immediately on a runtime language switch without an app restart.
+  const { t } = useTranslation();
+  const locale = useAppLocale();
   const resolvedDateControls = dateControls ?? {
     previousDayLabel: t('familyDiary.previousDay', {
       defaultValue: 'Previous day',

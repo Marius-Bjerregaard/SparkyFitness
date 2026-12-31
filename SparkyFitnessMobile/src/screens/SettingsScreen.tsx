@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { useAppLocale } from '../localization';
 import { useCoachesAvailable } from '../hooks/useCoaches';
 import { useTranslation } from 'react-i18next';
 import {
@@ -59,10 +60,8 @@ type SettingsScreenProps = CompositeScreenProps<
 >;
 
 const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
-  const { t, i18n: translationI18n } = useTranslation();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding();
   const onTabBarScroll = useHideTabBarOnScroll();

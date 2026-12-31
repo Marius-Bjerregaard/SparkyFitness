@@ -53,6 +53,7 @@ import {
   type ProxyHeader,
 } from '../services/storage';
 import { addLog } from '../services/LogService';
+import { browserSignInErrorMessage } from '../utils/signInErrorMessage';
 import {
   clientCertificateConnectionHint,
   setPendingClientCertificateServer,
@@ -471,19 +472,7 @@ const ServerConfigModal: React.FC<ServerConfigModalProps> = ({
         onSuccess();
       }
     } catch (err) {
-      if (err instanceof Error) {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      } else {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      }
+      setError(browserSignInErrorMessage(err, t));
     } finally {
       setLoading(false);
     }
@@ -531,19 +520,7 @@ const ServerConfigModal: React.FC<ServerConfigModalProps> = ({
         onSuccess();
       }
     } catch (err) {
-      if (err instanceof Error) {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      } else {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      }
+      setError(browserSignInErrorMessage(err, t));
     } finally {
       setLoading(false);
     }

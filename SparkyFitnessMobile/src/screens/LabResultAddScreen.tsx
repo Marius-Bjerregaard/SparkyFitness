@@ -14,6 +14,7 @@ import {
   hasSexSpecificRange,
   type LabMarkerPreset,
 } from '@workspace/shared';
+import { useAppLocale } from '../localization';
 import CalendarSheet, {
   type CalendarSheetRef,
 } from '../components/CalendarSheet';
@@ -63,10 +64,10 @@ const startingRange = (marker: LabMarker) =>
   effectiveLabRange(marker.latest, marker);
 
 const LabResultAddScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const usesNativeHeader = useNativeIOSHeadersActive();
   const [textMuted] = useCSSVariable(['--color-text-muted']) as [string];
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const calendarRef = useRef<CalendarSheetRef>(null);
 
   const {

@@ -451,6 +451,7 @@ const PresetSearchScreen: React.FC<PresetSearchScreenProps> = ({
               variant="header"
               onPress={() => setSearchText('')}
               hitSlop={8}
+              accessibilityLabel={t('common.clear', { defaultValue: 'Clear' })}
             >
               <Icon name="close" size={16} color={textMuted} />
             </Button>

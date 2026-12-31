@@ -16,6 +16,7 @@ import {
   type ImportLabReportBody,
   type LabReportScanResult,
 } from '@workspace/shared';
+import { useAppLocale } from '../localization';
 import CalendarSheet, {
   type CalendarSheetRef,
 } from '../components/CalendarSheet';
@@ -105,9 +106,9 @@ const todayOrEarlier = (date: string | null): string =>
   date && getDateRelationToToday(date) !== 'future' ? date : getTodayDate();
 
 const LabReportImportScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const usesNativeHeader = useNativeIOSHeadersActive();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const calendarRef = useRef<CalendarSheetRef>(null);
   const [textSecondary] = useCSSVariable(['--color-text-secondary']) as [
     string,

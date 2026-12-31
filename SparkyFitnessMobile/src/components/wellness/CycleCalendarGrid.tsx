@@ -13,6 +13,7 @@ import type {
   SharedCycleDailyLog,
   SharedCycleSettings,
 } from '@workspace/shared';
+import { useAppLocale } from '../../localization';
 import Icon from '../Icon';
 import { useWellnessTokens } from './theme/wellnessTokens';
 import { getPhaseColor } from '../../utils/cycleDisplayUtils';
@@ -36,7 +37,8 @@ const CycleCalendarGrid: React.FC<CycleCalendarGridProps> = ({
   settings,
   onMonthChange,
 }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const tokens = useWellnessTokens();
   const { preferences } = usePreferences();
   const firstDayOfWeek =
@@ -211,10 +213,10 @@ const CycleCalendarGrid: React.FC<CycleCalendarGridProps> = ({
     setCurrentMonth(`${nextYear}-${String(nextMonth).padStart(2, '0')}`);
   };
 
-  const monthName = new Date(year, monthVal - 1, 1).toLocaleString(
-    i18n.language.toLowerCase().startsWith('pl') ? 'pl-PL' : 'en-US',
-    { month: 'long', year: 'numeric' }
-  );
+  const monthName = new Date(year, monthVal - 1, 1).toLocaleString(appLocale, {
+    month: 'long',
+    year: 'numeric',
+  });
   const baseWeekdays = [
     t('cycleCalendar.weekdays.sunday', { defaultValue: 'S' }),
     t('cycleCalendar.weekdays.monday', { defaultValue: 'M' }),

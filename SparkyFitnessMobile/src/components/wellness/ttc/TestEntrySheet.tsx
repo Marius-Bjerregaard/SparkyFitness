@@ -20,6 +20,7 @@ import {
   type CycleTestType,
   type SharedCycleTestEntry,
 } from '@workspace/shared';
+import { useAppLocale } from '../../../localization';
 import Button from '../../ui/Button';
 import {
   sheetContainer,
@@ -53,8 +54,8 @@ interface TestEntrySheetProps {
 
 const TestEntrySheet = forwardRef<TestEntrySheetRef, TestEntrySheetProps>(
   ({ onPositivePregnancyTest }, ref) => {
-    const { t, i18n } = useTranslation();
-    const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+    const { t } = useTranslation();
+    const dateLocale = useAppLocale();
     const { preferences } = usePreferences();
     const timezone =
       preferences?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;

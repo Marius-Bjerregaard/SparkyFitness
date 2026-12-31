@@ -13,7 +13,7 @@ import {
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Image } from 'expo-image';
 import { useCSSVariable } from 'uniwind';
-import i18n from '../localization/i18n';
+import { useAppLocale } from '../localization/i18n';
 import Icon from '../components/Icon';
 import SafeImage from '../components/SafeImage';
 import PhotoDayWeight from '../components/PhotoDayWeight';
@@ -70,7 +70,7 @@ const ProgressPhotoTimelapseScreen: React.FC<Props> = ({
   route,
 }) => {
   const { t } = useTranslation();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const [accentPrimary, accentFill, mutedColor] = useCSSVariable([
     '--color-accent-primary',
     '--color-accent-fill',

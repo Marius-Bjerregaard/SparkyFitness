@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 import { useCSSVariable } from 'uniwind';
+import { useAppLocale } from '../localization';
 import FooterActionBar from '../components/FooterActionBar';
 import SegmentedControl from '../components/SegmentedControl';
 import MealPlannerWeekView from '../components/mealPlanner/MealPlannerWeekView';
@@ -49,7 +50,7 @@ function assignmentLabel(
 }
 
 const MealPlansScreen: React.FC<MealPlansScreenProps> = ({ navigation }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [accentColor] = useCSSVariable(['--color-accent-primary']) as [string];
   const [refreshing, setRefreshing] = useState(false);
@@ -61,7 +62,7 @@ const MealPlansScreen: React.FC<MealPlansScreenProps> = ({ navigation }) => {
   const { duplicateMealPlanAsync, isPending: isDuplicating } =
     useDuplicateMealPlan();
   const { deleteMealPlanAsync, isPending: isDeleting } = useDeleteMealPlan();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const weekdays = useMemo(
     () => [
       t('mealPlans.weekdaysShort.sunday', { defaultValue: 'Sun' }),

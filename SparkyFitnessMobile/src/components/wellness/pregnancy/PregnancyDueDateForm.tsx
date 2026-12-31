@@ -7,6 +7,7 @@ import type {
   PregnancyPrefill,
   SharedPregnancy,
 } from '@workspace/shared';
+import { useAppLocale } from '../../../localization';
 import { getTodayDate, formatDate, addDays } from '../../../utils/dateUtils';
 import BottomSheetPicker from '../../BottomSheetPicker';
 import CalendarSheet, { type CalendarSheetRef } from '../../CalendarSheet';
@@ -135,10 +136,8 @@ const PregnancyDueDateForm: React.FC<PregnancyDueDateFormProps> = ({
   form,
   children,
 }) => {
-  const { t, i18n: translationI18n } = useTranslation();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const calendarRef = useRef<CalendarSheetRef>(null);
 
   return (

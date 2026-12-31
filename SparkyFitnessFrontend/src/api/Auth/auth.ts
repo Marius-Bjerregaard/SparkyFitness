@@ -43,6 +43,19 @@ function currentAuthenticationCallbackUrl(): string {
     : window.location.origin;
 }
 
+/**
+ * Where a failed provider login lands. The site root would redirect to /login
+ * and lose the reason, so this goes straight to the page that shows it.
+ */
+function oidcErrorCallbackUrl(): string {
+  const url = new URL(currentAuthenticationCallbackUrl());
+  if (!url.searchParams.has('sig')) url.pathname = '/login';
+  // Left over from an earlier attempt.
+  url.searchParams.delete('error');
+  url.searchParams.delete('error_description');
+  return url.toString();
+}
+
 export const requestMagicLink = async (email: string): Promise<void> => {
   const { error } = await authClient.signIn.magicLink({
     email,
@@ -175,13 +188,13 @@ export const initiateOidcLogin = async ({
   providerId,
   requestSignUp = false,
 }: OidcLoginParams) => {
-  const callbackURL = currentAuthenticationCallbackUrl();
-  await authClient.signIn.sso({
+  const { error } = await authClient.signIn.sso({
     providerId: providerId,
-    callbackURL,
-    errorCallbackURL: callbackURL,
+    callbackURL: currentAuthenticationCallbackUrl(),
+    errorCallbackURL: oidcErrorCallbackUrl(),
     requestSignUp: requestSignUp,
   });
+  if (error) throw error;
 };
 
 export const getLoginSettings = async (): Promise<LoginSettings> => {

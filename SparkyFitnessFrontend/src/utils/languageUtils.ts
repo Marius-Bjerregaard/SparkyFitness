@@ -206,6 +206,13 @@ export const getSupportedLanguages = (): string[] =>
     ? __AVAILABLE_LOCALES__
     : Object.keys(languageDisplayNames);
 
+// The version in the address makes browsers fetch the texts again after an
+// upgrade instead of reusing a cached file without the new keys.
+export const getLocaleLoadPath = (): string =>
+  typeof __APP_VERSION__ !== 'undefined'
+    ? `/locales/{{lng}}/{{ns}}.json?v=${encodeURIComponent(__APP_VERSION__)}`
+    : '/locales/{{lng}}/{{ns}}.json';
+
 export const getLanguageDisplayName = (langCode: string): string =>
   languageDisplayNames[langCode] ??
   resolveIntlLanguageName(langCode, langCode) ??

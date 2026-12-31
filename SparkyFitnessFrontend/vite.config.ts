@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { poseAssets } from './vite-pose-assets';
 import { VitePWA } from 'vite-plugin-pwa';
+import packageJson from './package.json' with { type: 'json' };
 import { reactClickToComponent } from 'vite-plugin-react-click-to-component';
 
 // https://vitejs.dev/config/
@@ -29,6 +30,7 @@ export default defineConfig(({ mode }) => {
     define: {
       'process.env': JSON.stringify({ NODE_ENV: mode }),
       __AVAILABLE_LOCALES__: JSON.stringify(availableLocales),
+      __APP_VERSION__: JSON.stringify(packageJson.version),
     },
     server: {
       host: '::',

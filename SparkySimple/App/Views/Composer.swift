@@ -6,7 +6,8 @@ import SwiftUI
 struct Composer: View {
     let isBusy: Bool
     @Binding var text: String
-    let onSend: (String, [Data]) -> Void
+    /// Returns whether it was sent.
+    let onSend: (String, [Data]) -> Bool
     let onStop: () -> Void
 
     @State private var dictation = Dictation()
@@ -162,7 +163,7 @@ struct Composer: View {
     }
 
     private func send() {
-        onSend(text, pictures.map(\.jpeg))
+        guard onSend(text, pictures.map(\.jpeg)) else { return }
         text = ""
         pictures = []
     }

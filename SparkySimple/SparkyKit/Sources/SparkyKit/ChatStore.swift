@@ -130,13 +130,16 @@ public final class ChatStore {
 
     // MARK: Sending
 
-    public func send(_ text: String, pictures: [Data] = []) {
+    /// False when it was not sent, so the text can stay in the field.
+    @discardableResult
+    public func send(_ text: String, pictures: [Data] = []) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard phase == .idle, !text.isEmpty || !pictures.isEmpty else { return }
+        guard phase == .idle, !text.isEmpty || !pictures.isEmpty else { return false }
         for index in messages.indices { messages[index].settleOpenCalls() }
         let parts = pictures.map(MessagePart.jpeg) + (text.isEmpty ? [] : [.text(text)])
         messages.append(ChatMessage(role: .user, parts: parts, createdAt: .now))
         startTurn(conversation: conversationID)
+        return true
     }
 
     /// Answers one Allow / Deny card. The server wants every card of a message
@@ -320,7 +323,6 @@ public final class ChatStore {
         }
 
         var parser = EventStreamParser()
-        let continued = turn.before.last.flatMap { $0.role == .assistant ? $0 : nil }
         var reducer: StreamReducer?
         do {
             for try await chunk in chunks {
@@ -328,8 +330,9 @@ public final class ChatStore {
                 for event in parser.push(chunk) {
                     guard let json = try? JSONValue(parsing: Data(event.utf8)) else { continue }
                     if reducer == nil {
-                        let sameMessage = continued?.id == json["messageId"]?.string
-                        reducer = StreamReducer(continuing: sameMessage ? continued : nil)
+                        // After an approval the answer goes on in the same message.
+                        let id = json["messageId"]?.string
+                        reducer = StreamReducer(continuing: turn.before.last { $0.id == id })
                     }
                     reducer?.apply(json)
                 }
@@ -350,8 +353,8 @@ public final class ChatStore {
     private func show(_ message: ChatMessage, in turn: Turn) {
         guard self.turn?.id == turn.id else { return }
         var all = turn.before
-        if all.last?.id == message.id {
-            all[all.count - 1] = message
+        if let index = all.lastIndex(where: { $0.id == message.id }) {
+            all[index] = message
         } else if !message.parts.isEmpty {
             all.append(message)
         }

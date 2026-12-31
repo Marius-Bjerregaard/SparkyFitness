@@ -60,9 +60,11 @@ struct ChatView: View {
         }
     }
 
-    private func send(_ text: String, pictures: [Data] = []) {
-        chat.send(text, pictures: pictures)
+    @discardableResult
+    private func send(_ text: String, pictures: [Data] = []) -> Bool {
+        let isSent = chat.send(text, pictures: pictures)
         withAnimation { position.scrollTo(edge: .bottom) }
+        return isSent
     }
 
     private var greeting: some View {

@@ -167,6 +167,7 @@ struct LiveServerTests {
         #expect(store.phase == .interrupted)
         #expect(store.problem != nil)
         #expect(store.messages.count == 1)
+        #expect(!store.send("Hej igen"))
     }
 
     @Test func zLogOutEndsTheSession() async throws {

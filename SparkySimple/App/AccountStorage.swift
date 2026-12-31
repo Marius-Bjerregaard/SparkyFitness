@@ -5,11 +5,13 @@ import SparkyKit
 /// Keeps the login in the Keychain. It can be read while the phone is locked,
 /// so the background check for coach messages works, and never leaves the phone.
 enum AccountStorage {
-    private static let query: [CFString: Any] = [
-        kSecClass: kSecClassGenericPassword,
-        kSecAttrService: "SparkySimple",
-        kSecAttrAccount: "account",
-    ]
+    private static var query: [CFString: Any] {
+        [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: "SparkySimple",
+            kSecAttrAccount: "account",
+        ]
+    }
 
     static func load() -> Account? {
         var query = query

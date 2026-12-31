@@ -3,6 +3,7 @@ import path from 'path';
 import {
   getDateLocale,
   getLanguageDisplayName,
+  getLocaleLoadPath,
   getSupportedLanguages,
   matchesLanguageQuery,
 } from '@/utils/languageUtils';
@@ -21,6 +22,20 @@ describe('getDateLocale', () => {
 
   it('falls back to English for an unsupported locale', () => {
     expect(getDateLocale('unsupported').code).toBe('en-US');
+  });
+});
+
+describe('getLocaleLoadPath', () => {
+  const globals = globalThis as { __APP_VERSION__?: string };
+  afterEach(() => delete globals.__APP_VERSION__);
+
+  it('carries the app version, so an upgrade is not served a cached file', () => {
+    globals.__APP_VERSION__ = '1.14.1';
+    expect(getLocaleLoadPath()).toBe('/locales/{{lng}}/{{ns}}.json?v=1.14.1');
+  });
+
+  it('works where the build did not set a version', () => {
+    expect(getLocaleLoadPath()).toBe('/locales/{{lng}}/{{ns}}.json');
   });
 });
 

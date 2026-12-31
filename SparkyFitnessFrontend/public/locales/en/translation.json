@@ -5816,6 +5816,8 @@
     "selectMealType": "Select meal type",
     "waterIntake": {
       "title": "Water Intake",
+      "removeWater": "Remove water",
+      "addWater": "Add water",
       "updated": "Water intake updated",
       "updateError": "Failed to save water intake",
       "perDrink": "{{volume}} {{unit}}",

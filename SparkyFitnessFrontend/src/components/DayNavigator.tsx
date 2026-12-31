@@ -130,6 +130,7 @@ const DayNavigator = ({
           variant="ghost"
           size="icon"
           onClick={handlePreviousDay}
+          aria-label={t('common.previousDay', 'Previous Day')}
           className="relative h-12 w-12 sm:h-9 sm:w-9 rounded-none border-r border-border/60"
         >
           <ChevronLeft className="h-5 w-5 sm:h-4 sm:w-4" />
@@ -183,6 +184,7 @@ const DayNavigator = ({
           variant="ghost"
           size="icon"
           onClick={handleNextDay}
+          aria-label={t('common.nextDay', 'Next Day')}
           className="relative h-12 w-12 sm:h-9 sm:w-9 rounded-none border-l border-border/60"
         >
           <ChevronRight className="h-5 w-5 sm:h-4 sm:w-4" />

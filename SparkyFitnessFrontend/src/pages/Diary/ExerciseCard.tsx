@@ -789,6 +789,7 @@ const ExerciseCard = ({
                     size="default"
                     variant="outline"
                     onClick={handleStartWorkoutPlayback}
+                    aria-label={t('exerciseCard.startWorkout', 'Start Workout')}
                   >
                     <Play className="w-4 h-4" />
                   </Button>
@@ -801,7 +802,11 @@ const ExerciseCard = ({
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button size="default" onClick={handleOpenAddDialog}>
+                  <Button
+                    size="default"
+                    onClick={handleOpenAddDialog}
+                    aria-label={t('exerciseCard.addExercise', 'Add Exercise')}
+                  >
                     <Dumbbell className="w-4 h-4" />
                   </Button>
                 </TooltipTrigger>

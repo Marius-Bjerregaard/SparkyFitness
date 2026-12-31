@@ -147,6 +147,39 @@ export function supportsTemperature(
 }
 
 // ---------------------------------------------------------------------------
+// Thinking blocks tied to their request
+// ---------------------------------------------------------------------------
+
+// The first version of each Claude family whose thinking blocks are only valid
+// with the system prompt, tools and messages they were written for.
+const FIRST_REQUEST_BOUND_VERSION: Record<string, readonly [number, number]> = {
+  opus: [5, 5],
+  sonnet: [5, 5],
+  haiku: [5, 5],
+  fable: [5, 1],
+  mythos: [5, 1],
+};
+
+/**
+ * Whether changing the system prompt or the tools between two steps of a reply
+ * makes this model reject its own earlier thinking (see fixedToolSurface.ts).
+ * Later versions count too: a request that never changes is valid everywhere.
+ */
+export function bindsThinkingToRequest(
+  serviceType: string,
+  model: string
+): boolean {
+  if (serviceType !== 'anthropic') return false;
+  // A date such as claude-opus-5-20260401 is not a minor version.
+  const match = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(model);
+  const first = match && FIRST_REQUEST_BOUND_VERSION[match[1]];
+  if (!match || !first) return false;
+  const major = Number(match[2]);
+  const minor = Number(match[3] ?? 0);
+  return major > first[0] || (major === first[0] && minor >= first[1]);
+}
+
+// ---------------------------------------------------------------------------
 // Rejection detection
 // ---------------------------------------------------------------------------
 

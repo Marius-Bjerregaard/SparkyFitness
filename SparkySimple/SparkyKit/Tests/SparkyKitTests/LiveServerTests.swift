@@ -1,0 +1,178 @@
+import Foundation
+import Testing
+
+@testable import SparkyKit
+
+/// Runs against the server `testserver/start.sh` starts, when its address is
+/// given in SPARKY_TEST_URL.
+private let testServer = ProcessInfo.processInfo.environment["SPARKY_TEST_URL"]
+
+@Suite(.serialized, .enabled(if: testServer != nil))
+@MainActor
+struct LiveServerTests {
+    /// One login for all tests.
+    private static var loggedIn: Account?
+
+    private func account() async throws -> Account {
+        if let account = Self.loggedIn { return account }
+        let client = LoginClient()
+        let server = try await client.connect(to: testServer ?? "")
+        #expect(server.allowsEmail)
+        let result = try await client.logIn(
+            email: "test@example.com", password: "Testpass123!", on: server)
+        guard case .loggedIn(let account) = result else {
+            throw SparkyError.wrongLogin
+        }
+        Self.loggedIn = account
+        return account
+    }
+
+    private func store(_ account: Account) async -> ChatStore {
+        let store = ChatStore(
+            api: SparkyAPI(account: account), conversationID: UUID().uuidString,
+            retryDelays: [.milliseconds(100), .milliseconds(200)])
+        await store.load()
+        await store.clear()
+        return store
+    }
+
+    @Test func refusesAWrongPassword() async throws {
+        let client = LoginClient()
+        let server = try await client.connect(to: testServer ?? "")
+        await #expect(throws: SparkyError.wrongLogin) {
+            try await client.logIn(email: "test@example.com", password: "nope", on: server)
+        }
+        await #expect(throws: SparkyError.self) {
+            try await client.logIn(apiKey: "nope", on: server)
+        }
+    }
+
+    @Test func logsWaterAndFoodAndCountsThem() async throws {
+        let account = try await account()
+        let api = SparkyAPI(account: account)
+        let store = await store(account)
+        #expect(!store.needsAIService)
+        let before = try await api.today()
+
+        store.send("Jeg har drukket vand")
+        #expect(store.isBusy)
+        await store.settle()
+        #expect(store.problem == nil)
+        #expect(store.messages.count == 2)
+        #expect(store.messages.last?.text.contains("500 ml") == true)
+        #expect(store.messages.last?.parts.compactMap(ToolCall.init).first?.status == .done)
+
+        store.send("Jeg spiste kylling med ris")
+        await store.settle()
+        let after = try await api.today()
+        #expect(after.waterML.value == before.waterML.value + 500)
+        #expect(after.calories.value == before.calories.value + 520)
+        #expect(after.protein.value == before.protein.value + 42)
+
+        await store.load()
+        #expect(store.messages.count == 4)
+        #expect(store.finishedTurns == 2)
+    }
+
+    @Test(arguments: [true, false])
+    func asksBeforeChangingAGoal(allow: Bool) async throws {
+        let account = try await account()
+        let api = SparkyAPI(account: account)
+        let store = await store(account)
+        // A goal to change from, so the test can run twice on one server.
+        let before = try await api.today().protein.goal
+        store.send("Sæt mit proteinmål til 120 g")
+        await store.settle()
+        #expect(try await api.today().protein.goal == before)
+
+        // As after the app was closed in between.
+        await store.load()
+        let message = try #require(store.messages.last)
+        let part = try #require(message.pendingApprovals.first)
+        #expect(store.canAnswer(message))
+        store.answer(try #require(part.toolCallID), in: message.id, allow: allow)
+        await store.settle()
+        #expect(store.problem == nil)
+        #expect(store.messages.count == 2)
+        let call = try #require(store.messages.last?.parts.compactMap(ToolCall.init).first)
+        #expect(call.status == (allow ? .done : .denied))
+        #expect(store.messages.last?.text.isEmpty == false)
+        #expect(try await api.today().protein.goal == (allow ? 120 : before))
+    }
+
+    @Test func sendsAPictureAndShowsQuestions() async throws {
+        let store = await store(try await account())
+        store.send("", pictures: [Data([0xFF, 0xD8, 0xFF, 0xE0])])
+        await store.settle()
+        #expect(store.problem == nil)
+        #expect(store.messages.last?.text.contains("havregrød") == true)
+
+        store.send("Vi fik pandekager")
+        await store.settle()
+        let calls = store.messages.last?.parts.compactMap(ToolCall.init) ?? []
+        #expect(calls.first?.kind == .question(options: ["50 g stykket", "80 g stykket", "120 g stykket"]))
+    }
+
+    @Test func saysWhenTheAIFails() async throws {
+        let store = await store(try await account())
+        store.send("lav en fejl")
+        await store.settle()
+        #expect(store.problem?.contains("Invalid API key") == true)
+        #expect(store.phase == .idle)
+        await store.load()
+        #expect(store.problem != nil)
+    }
+
+    @Test func stopsAndPicksUpAnAnswer() async throws {
+        let account = try await account()
+        let first = await store(account)
+        first.send("svar langsomt")
+        try await Task.sleep(for: .seconds(2))
+        #expect(first.phase == .answering)
+
+        // A second launch of the app finds the answer under way.
+        let second = ChatStore(api: SparkyAPI(account: account), conversationID: "other")
+        await second.load()
+        #expect(second.isBusy)
+        try await Task.sleep(for: .seconds(1))
+        #expect(second.messages.last?.text.hasPrefix("ord1 ord2") == true)
+        second.stop()
+        #expect(second.phase == .idle)
+        await first.settle()
+        #expect(first.phase == .idle)
+    }
+
+    @Test func turnsOnTheKindTone() async throws {
+        let account = try await account()
+        let api = SparkyAPI(account: account)
+        try await api.setKindTone(true, in: try await api.coachSettings())
+        try await api.setCoach("daily_outlook", on: true, in: try await api.coachSettings())
+        var settings = try await api.coachSettings()
+        #expect(settings.isKind)
+        #expect(settings.coaches.first { $0.builtinKey == "daily_outlook" }?.isOn == true)
+        _ = try await api.unreadCoachMessages(since: .now)
+        try await api.setKindTone(false, in: settings)
+        try await api.setCoach("daily_outlook", on: false, in: settings)
+        settings = try await api.coachSettings()
+        #expect(!settings.isKind)
+    }
+
+    @Test func waitsWhileTheServerIsGone() async throws {
+        let account = Account(server: URL(string: "http://127.0.0.1:1")!, token: "x")
+        let store = ChatStore(
+            api: SparkyAPI(account: account), conversationID: "x",
+            retryDelays: [.milliseconds(10)])
+        store.send("Hej")
+        await store.settle()
+        #expect(store.phase == .interrupted)
+        #expect(store.problem != nil)
+        #expect(store.messages.count == 1)
+    }
+
+    @Test func zLogOutEndsTheSession() async throws {
+        let api = SparkyAPI(account: try await account())
+        await api.logOut()
+        Self.loggedIn = nil
+        await #expect(throws: SparkyError.unauthorized) { try await api.today() }
+    }
+}

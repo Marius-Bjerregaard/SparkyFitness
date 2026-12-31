@@ -1,0 +1,169 @@
+import PhotosUI
+import SparkyKit
+import SwiftUI
+
+/// Where food is typed, spoken or photographed.
+struct Composer: View {
+    let isBusy: Bool
+    @Binding var text: String
+    let onSend: (String, [Data]) -> Void
+    let onStop: () -> Void
+
+    @State private var dictation = Dictation()
+    @State private var textBeforeDictation = ""
+    @State private var pictures: [Picture] = []
+    @State private var pickedItems: [PhotosPickerItem] = []
+    @State private var showsLibrary = false
+    @State private var showsCamera = false
+    @FocusState private var isFocused: Bool
+
+    private static let mostPictures = 4
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !pictures.isEmpty { thumbnails }
+            GlassEffectContainer(spacing: 8) {
+                HStack(alignment: .bottom, spacing: 8) {
+                    pictureMenu
+                    field
+                    mainButton
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .photosPicker(
+            isPresented: $showsLibrary, selection: $pickedItems,
+            maxSelectionCount: Self.mostPictures, matching: .images)
+        .fullScreenCover(isPresented: $showsCamera) {
+            CameraView { data in Task { await add(data) } }
+                .ignoresSafeArea()
+        }
+        .onChange(of: pickedItems) { _, items in
+            guard !items.isEmpty else { return }
+            pickedItems = []
+            Task {
+                for item in items {
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        await add(data)
+                    }
+                }
+            }
+        }
+        .onChange(of: dictation.text) { _, spoken in
+            guard dictation.isListening else { return }
+            text = [textBeforeDictation, spoken].filter { !$0.isEmpty }.joined(separator: " ")
+        }
+        .onDisappear { dictation.stop() }
+        .alert(
+            "Tale virker ikke lige nu",
+            isPresented: Binding(
+                get: { dictation.problem != nil }, set: { if !$0 { dictation.problem = nil } })
+        ) {
+        } message: {
+            Text(dictation.problem ?? "")
+        }
+    }
+
+    private var pictureMenu: some View {
+        Menu {
+            if CameraView.isAvailable {
+                Button("Tag et billede", systemImage: "camera") { showsCamera = true }
+            }
+            Button("Vælg et billede", systemImage: "photo") { showsLibrary = true }
+        } label: {
+            Image(systemName: "camera")
+                .font(.body.weight(.medium))
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
+        }
+        .glassEffect(.regular.interactive(), in: .circle)
+        .disabled(pictures.count >= Self.mostPictures)
+        .accessibilityLabel("Tilføj billede")
+    }
+
+    private var field: some View {
+        TextField(
+            dictation.isListening ? "Jeg lytter …" : "Skriv, hvad du har spist", text: $text,
+            axis: .vertical
+        )
+        .lineLimit(1...6)
+        .focused($isFocused)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
+        .frame(minHeight: 44)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+        .accessibilityIdentifier("composer")
+    }
+
+    private var canSend: Bool {
+        !pictures.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    @ViewBuilder private var mainButton: some View {
+        if isBusy {
+            round("Stop svaret", icon: "stop.fill", action: onStop)
+        } else if dictation.isListening {
+            round("Færdig med at tale", icon: "checkmark") { dictation.stop() }
+                .symbolEffect(.pulse)
+        } else if canSend {
+            round("Send", icon: "arrow.up", action: send)
+        } else {
+            round("Tal i stedet", icon: "mic.fill") {
+                textBeforeDictation = text
+                Task { await dictation.start() }
+            }
+        }
+    }
+
+    private func round(
+        _ label: LocalizedStringKey, icon: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold))
+                .frame(width: 32, height: 32)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.circle)
+        .accessibilityLabel(label)
+    }
+
+    private var thumbnails: some View {
+        HStack {
+            ForEach(pictures) { picture in
+                if let image = UIImage(data: picture.jpeg) {
+                    Button {
+                        pictures.removeAll { $0.id == picture.id }
+                    } label: {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 64, height: 64)
+                            .clipShape(.rect(cornerRadius: 14))
+                            .overlay(alignment: .topTrailing) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white, .black.opacity(0.6))
+                                    .padding(4)
+                            }
+                    }
+                    .accessibilityLabel("Fjern billedet")
+                }
+            }
+        }
+    }
+
+    private func add(_ data: Data) async {
+        guard let picture = await Picture.make(from: data), pictures.count < Self.mostPictures
+        else { return }
+        pictures.append(picture)
+    }
+
+    private func send() {
+        onSend(text, pictures.map(\.jpeg))
+        text = ""
+        pictures = []
+    }
+}

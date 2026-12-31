@@ -1,0 +1,168 @@
+import XCTest
+
+/// Uses the app as a person would, against the server `testserver/start.sh`
+/// starts. The pictures it takes are kept in the test result.
+@MainActor
+final class SparkyUITests: XCTestCase {
+    private var server: String {
+        ProcessInfo.processInfo.environment["SPARKY_TEST_URL"] ?? "http://127.0.0.1:3910"
+    }
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+    }
+
+    private func launch(loggedIn: Bool = true, extra: [String] = []) throws -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(da)", "-AppleLocale", "da_DK"] + extra
+        app.launchEnvironment["SPARKY_UI_TEST"] = "1"
+        if loggedIn {
+            app.launchEnvironment["SPARKY_TEST_URL"] = server
+            app.launchEnvironment["SPARKY_TEST_TOKEN"] = try XCTUnwrap(
+                ProcessInfo.processInfo.environment["SPARKY_TEST_TOKEN"])
+        }
+        app.launch()
+        return app
+    }
+
+    private func picture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func see(
+        _ text: String, in app: XCUIApplication, within seconds: TimeInterval = 20,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let found = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        if !found.waitForExistence(timeout: seconds) {
+            picture("mangler-\(text)")
+            XCTFail("Så ikke: \(text)", file: file, line: line)
+        }
+    }
+
+    private func say(_ text: String, in app: XCUIApplication) {
+        let field = app.descendants(matching: .any)["composer"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        field.typeText(text)
+        app.buttons["Send"].tap()
+    }
+
+    func test1LogIn() throws {
+        let app = try launch(loggedIn: false)
+        let address = app.textFields["Serverens adresse"]
+        XCTAssertTrue(address.waitForExistence(timeout: 20))
+        picture("01-server")
+        address.tap()
+        address.typeText(server)
+        app.buttons["Fortsæt"].tap()
+
+        let email = app.textFields["E-mail"]
+        XCTAssertTrue(email.waitForExistence(timeout: 20))
+        email.tap()
+        email.typeText("test@example.com")
+        app.secureTextFields["Adgangskode"].tap()
+        app.secureTextFields["Adgangskode"].typeText("forkert")
+        app.buttons["Log ind"].tap()
+        see("passer ikke", in: app)
+        picture("02-login")
+
+        app.secureTextFields["Adgangskode"].tap()
+        app.secureTextFields["Adgangskode"].typeText(
+            String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10) + "Testpass123!")
+        app.buttons["Log ind"].tap()
+        see("Fortæl mig", in: app)
+        picture("03-start")
+
+        // The login is kept when the app is opened again.
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launch()
+        see("Fortæl mig", in: app)
+    }
+
+    func test2Conversation() throws {
+        let app = try launch()
+        see("Skal jeg altid være venlig?", in: app)
+        app.buttons["Ja tak"].tap()
+        XCTAssertTrue(app.buttons["Ja tak"].waitForNonExistence(timeout: 20))
+
+        say("Jeg har drukket vand", in: app)
+        see("Vand er gemt", in: app)
+        see("500 ml", in: app)
+        say("Jeg spiste kylling med ris", in: app)
+        see("Mad er gemt", in: app)
+        see("42 g protein", in: app)
+        picture("04-samtale")
+
+        say("Sæt mit proteinmål til 120 g", in: app)
+        see("Sparky vil ændre noget i dine mål", in: app)
+        picture("05-godkend")
+        app.buttons["Tillad"].tap()
+        see("Dit proteinmål er nu 120 g", in: app)
+        let protein = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Protein' AND value CONTAINS '120'"))
+            .firstMatch
+        XCTAssertTrue(protein.waitForExistence(timeout: 20))
+
+        say("Vi fik pandekager", in: app)
+        see("80 g stykket", in: app)
+        picture("06-svarmuligheder")
+        app.buttons["80 g stykket"].tap()
+        see("lille skridt er nok", in: app)
+        picture("07-venligt-svar")
+    }
+
+    func test3Stop() throws {
+        let app = try launch()
+        say("svar langsomt", in: app)
+        see("ord3", in: app)
+        app.buttons["Stop svaret"].tap()
+        XCTAssertTrue(app.buttons["Tal i stedet"].waitForExistence(timeout: 10))
+    }
+
+    func test4PictureFromLibrary() throws {
+        let app = try launch()
+        let add = app.buttons["Tilføj billede"]
+        XCTAssertTrue(add.waitForExistence(timeout: 20))
+        add.tap()
+        app.buttons["Vælg et billede"].tap()
+        let photo = app.images.matching(
+            NSPredicate(format: "identifier CONTAINS 'PXGGridLayout' OR label BEGINSWITH 'Foto'")
+        ).firstMatch
+        if !photo.waitForExistence(timeout: 30) {
+            print(app.debugDescription)
+            picture("billedvaelger")
+        }
+        photo.tap()
+        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        let remove = app.buttons["Fjern billedet"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 20))
+        app.buttons["Send"].tap()
+        see("havregrød", in: app)
+        picture("08-billede")
+    }
+
+    func test5SettingsAndLogOut() throws {
+        let app = try launch()
+        app.buttons["Indstillinger"].tap()
+        let morning = app.switches.matching(NSPredicate(format: "label CONTAINS 'Om morgenen'"))
+            .firstMatch
+        XCTAssertTrue(morning.waitForExistence(timeout: 20))
+        picture("09-indstillinger")
+        app.buttons["Log ud"].tap()
+        XCTAssertTrue(app.buttons["Fortsæt"].waitForExistence(timeout: 20))
+    }
+
+    func test6LargeText() throws {
+        let app = try launch(extra: [
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
+        ])
+        see("Kalorier", in: app)
+        picture("10-stor-tekst")
+    }
+}

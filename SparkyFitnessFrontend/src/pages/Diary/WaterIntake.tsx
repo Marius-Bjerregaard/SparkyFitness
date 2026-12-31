@@ -385,6 +385,7 @@ const WaterIntake = ({ selectedDate }: WaterIntakeProps) => {
           <Button
             variant="outline"
             onClick={() => adjustWater(-1)}
+            aria-label={t('foodDiary.waterIntake.removeWater', 'Remove water')}
             disabled={manualWaterMl <= 0 || loading}
             size="icon"
             className="h-8 w-8 rounded-full"
@@ -417,6 +418,7 @@ const WaterIntake = ({ selectedDate }: WaterIntakeProps) => {
 
           <Button
             onClick={() => adjustWater(1)}
+            aria-label={t('foodDiary.waterIntake.addWater', 'Add water')}
             disabled={loading}
             size="icon"
             className="h-8 w-8 rounded-full bg-blue-600 hover:bg-blue-700 text-white"

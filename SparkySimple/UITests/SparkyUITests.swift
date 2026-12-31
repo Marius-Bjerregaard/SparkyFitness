@@ -12,14 +12,11 @@ final class SparkyUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    override func tearDown() async throws {
-        XCUIDevice.shared.appearance = .light
-    }
-
-    private func launch(loggedIn: Bool = true, extra: [String] = []) throws -> XCUIApplication {
+    private func launch(loggedIn: Bool = true, dark: Bool = false, extra: [String] = []) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(da)", "-AppleLocale", "da_DK"] + extra
         app.launchEnvironment["SPARKY_UI_TEST"] = "1"
+        if dark { app.launchEnvironment["SPARKY_DARK"] = "1" }
         if loggedIn {
             app.launchEnvironment["SPARKY_TEST_URL"] = server
             app.launchEnvironment["SPARKY_TEST_TOKEN"] = try XCTUnwrap(
@@ -184,12 +181,17 @@ final class SparkyUITests: XCTestCase {
     }
 
     func test5LargeTextInTheDark() throws {
-        let app = try launch(extra: [
+        let app = try launch(dark: true, extra: [
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
         ])
         see("Kalorier", in: app)
-        XCUIDevice.shared.appearance = .dark
+        see("havregrød", in: app)
         sleep(3)
         picture("10-stor-tekst")
+        app.terminate()
+        let normal = try launch(dark: true)
+        see("havregrød", in: normal)
+        sleep(3)
+        picture("12-moerk")
     }
 }

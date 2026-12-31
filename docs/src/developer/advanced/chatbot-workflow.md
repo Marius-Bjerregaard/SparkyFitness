@@ -399,6 +399,15 @@ If the LLM classifier call itself fails (network/service error — as opposed to
 ### 4. Escalation: `sparky_enable_tools` (auto mode only)
 Because no classifier tier is perfect, the **auto-classification** tool surface always includes one extra tool, `sparky_enable_tools`. If the model realizes mid-conversation that it needs a tool category that wasn't loaded (e.g. it was classified to `food` but the user also wants exercise logged), it calls `sparky_enable_tools` with the missing category slugs. A `prepareStep` callback (`buildEscalationPrepareStep` in `services/chatService.ts`) inspects the prior agent step for that call and widens `activeTools` for the next step accordingly — no re-classification or tool-map recomposition needed. The system prompt lists any dormant categories and instructs the model to call this tool before telling the user something isn't possible, so a classification miss becomes one extra agent step instead of a wrong answer.
 
+#### Claude models that tie thinking to the request
+Newer Claude models (Opus, Sonnet and Haiku 5.5 and later, Fable and Mythos 5.1 and later) sign each thinking block for the exact request that produced it: the system prompt, the tools and all earlier messages. The agent loop sends those blocks back on every step, so widening the tools or the system prompt between two steps is refused with ``Invalid `signature` in `thinking` block``.
+
+For these models (`bindsThinkingToRequest` in `ai/modelCapabilities.ts`, service type `anthropic` only) nothing changes after the first step:
+*   Every tool is in the request from the start. The ones that are not loaded carry `defer_loading`, which keeps them out of the model's context (`deferUnloadedTools` in `ai/fixedToolSurface.ts`).
+*   `sparky_enable_tools` answers with `tool_reference` blocks, and the provider loads those tools. There is no `prepareStep` widening.
+*   The system prompt holds the rules for all categories, and food and exercise use their full schemas when loaded. A new conversation therefore starts with a larger prompt.
+*   A reply that waits for an Allow / Deny answer saves a hash of its request in `metadata.thinkingRequest`. If the request is no longer the same when the user answers, the reply goes on without its earlier thinking.
+
 This escalation path is deliberately **disabled for manual selections** (section 2): a manual pick is a limit the user set on purpose, so instead of self-widening, the model points the user back to the tool selector.
 
 ### 5. Modular Prompt Composition

@@ -37,6 +37,7 @@ import {
   type ProviderConfig,
 } from '../ai/providerDispatch.js';
 import {
+  bindsThinkingToRequest,
   detectRejectedParam,
   recordRejectedParam,
   supportsTemperature,
@@ -166,6 +167,12 @@ import {
 } from '../ai/tools/index.js';
 import { CATEGORY_SUMMARIES } from '../ai/tools/metaTools.js';
 import { slimToolSchemas } from '../ai/tools/slimToolSchemas.js';
+import {
+  deferUnloadedTools,
+  requestPrefixHash,
+  withoutThinking,
+  withoutThinkingInMessages,
+} from '../ai/fixedToolSurface.js';
 import { repairRemovedToolCall } from '../ai/tools/toolAliases.js';
 import {
   getChatToolServerNames,
@@ -797,7 +804,11 @@ async function prepareChatContext(
   mealCard = false,
   // Auto mode only: categories whose shortened tool starts out in full (see
   // fullToolCategories).
-  fullTools: readonly ShortenedCategory[] = []
+  fullTools: readonly ShortenedCategory[] = [],
+  // Auto mode only: the model rejects its own thinking once the system prompt
+  // or the tools change within a reply, so nothing may widen between steps
+  // (see fixedToolSurface.ts).
+  fixedRequest = false
 ) {
   const switched = userId !== authenticatedUserId;
   const loadContextInputs = async () => {
@@ -860,7 +871,8 @@ async function prepareChatContext(
 
   const systemPromptFor = (
     categories: Iterable<ChatToolCategorySlug>,
-    activeTools: string[]
+    activeTools: string[],
+    loadedCategories?: Iterable<ChatToolCategorySlug>
   ) => {
     return buildFinalSystemPrompt(
       [
@@ -873,7 +885,8 @@ async function prepareChatContext(
           // tool selector as the way to widen.
           !categoriesAreManual,
           mealCard,
-          activeTools
+          activeTools,
+          loadedCategories && [...loadedCategories]
         ),
         // Stable for the whole conversation: the web starts a new one per
         // account, so this keeps the cached prompt prefix intact.
@@ -907,6 +920,9 @@ async function prepareChatContext(
   let tools: ReturnType<typeof buildChatbotTools>;
   let activeToolNames: string[] | undefined;
   let prepareStep: ReturnType<typeof buildEscalationPrepareStep> | undefined;
+  // Set when the request must stay the same for the whole reply.
+  let deferredToolsByCategory:
+    Record<ChatToolCategorySlug, string[]> | undefined;
 
   // Catches the structured estimate if this turn analyses a food photo, so the
   // numbers can be persisted and logged verbatim instead of the model retyping
@@ -958,7 +974,9 @@ async function prepareChatContext(
     const { fullVersions } = surface;
     slimToolSchemas(tools);
     slimToolSchemas(fullVersions as ToolSet);
-    fullTools.forEach(publishFull);
+    // A definition can't be swapped later in a fixed request, so it starts out
+    // in full.
+    (fixedRequest ? SHORTENED_CATEGORIES : fullTools).forEach(publishFull);
     activeToolNames = [
       ...[
         ...new Set(
@@ -973,22 +991,24 @@ async function prepareChatContext(
       // so it is never pulled in by the classifier — it has to be added here.
       ...(toolProfile === 'full' ? [ASK_USER_TOOL_NAME] : []),
     ];
-    prepareStep = buildEscalationPrepareStep(
-      surface.toolNamesByCategory,
-      activeToolNames,
-      (categories) =>
-        SHORTENED_CATEGORIES.filter((c) => categories.has(c)).forEach(
-          publishFull
-        ),
-      (categories, activeTools) =>
-        buildChatSystem(
-          serviceType,
-          systemPromptFor(
-            new Set([...selectedCategories, ...categories]),
-            activeTools
+    if (fixedRequest) deferredToolsByCategory = surface.toolNamesByCategory;
+    else
+      prepareStep = buildEscalationPrepareStep(
+        surface.toolNamesByCategory,
+        activeToolNames,
+        (categories) =>
+          SHORTENED_CATEGORIES.filter((c) => categories.has(c)).forEach(
+            publishFull
+          ),
+        (categories, activeTools) =>
+          buildChatSystem(
+            serviceType,
+            systemPromptFor(
+              new Set([...selectedCategories, ...categories]),
+              activeTools
+            )
           )
-        )
-    );
+      );
   }
 
   const sentToolCount = activeToolNames?.length ?? Object.keys(tools).length;
@@ -1016,12 +1036,22 @@ async function prepareChatContext(
   }
 
   return {
-    systemPromptContent: systemPromptFor(
-      selectedCategories,
-      activeToolNames ?? Object.keys(tools)
-    ),
+    // A fixed request carries every category's rules from the start, because
+    // they can't be added when sparky_enable_tools loads the tools.
+    systemPromptContent: deferredToolsByCategory
+      ? systemPromptFor(
+          CHAT_TOOL_CATEGORY_SLUGS,
+          Object.keys(tools),
+          selectedCategories
+        )
+      : systemPromptFor(
+          selectedCategories,
+          activeToolNames ?? Object.keys(tools)
+        ),
     tools,
+    // The tools loaded at the start of the turn.
     activeToolNames,
+    deferredToolsByCategory,
     prepareStep,
     toolProfile,
     familyMembers,
@@ -1077,7 +1107,10 @@ export function getSystemPrompt(
   mealCard = false,
   // The tools this request starts with. Rules about a held-back tool stay out
   // until the tool is in. Left out, every rule is included.
-  activeTools?: readonly string[]
+  activeTools?: readonly string[],
+  // When the prompt holds rules for more than is loaded (a fixed request): the
+  // categories that are loaded.
+  loadedCategories?: readonly string[]
 ): string {
   const has = (tool: string) => !activeTools || activeTools.includes(tool);
   const suffix = profile === 'core' ? 'core' : 'full';
@@ -1192,8 +1225,15 @@ export function getSystemPrompt(
   // at the tool selector and never attempt or fake the capability. Omitted
   // entirely when nothing is dormant (the common case: full set active).
   const dormant = CHAT_TOOL_CATEGORY_SLUGS.filter(
-    (slug) => !categories.has(slug)
+    (slug) =>
+      !(loadedCategories
+        ? loadedCategories.includes(slug)
+        : categories.has(slug))
   );
+  if (loadedCategories) {
+    content +=
+      '\n\nThe rules above may name tools you do not see yet. Load their category with sparky_enable_tools before using them.';
+  }
   if (dormant.length > 0) {
     const dormantList = dormant
       .map((slug) => `- ${slug}: ${CATEGORY_SUMMARIES[slug]}`)
@@ -3175,6 +3215,7 @@ async function processChatMessage(
       systemPromptContent,
       tools,
       activeToolNames,
+      deferredToolsByCategory,
       prepareStep,
       toolProfile,
     } = await prepareChatContext(
@@ -3210,7 +3251,8 @@ async function processChatMessage(
       false,
       actorIsAdmin,
       false,
-      fullToolCategories(messages)
+      fullToolCategories(messages),
+      bindsThinkingToRequest(aiService.service_type, modelName)
     );
 
     if (messages.at(-1)?.role === 'user') {
@@ -3251,6 +3293,13 @@ async function processChatMessage(
       () => requestSteps
     );
     refuseWritesWhenReadOnly(tools, writeRules);
+    if (deferredToolsByCategory && activeToolNames)
+      deferUnloadedTools(
+        tools,
+        activeToolNames,
+        Object.keys(tools),
+        deferredToolsByCategory
+      );
     refuseRepeatedAdds(tools);
 
     const executedToolsList: Array<{
@@ -3273,7 +3322,8 @@ async function processChatMessage(
           // Narrows the published/sent tool schemas to this turn's classified
           // categories; sparky_enable_tools lets the model escalate mid-request
           // via prepareStep if it turns out to need a dormant category.
-          activeTools: activeToolNames,
+          // A fixed request sends them all, with the rest deferred.
+          activeTools: deferredToolsByCategory ? undefined : activeToolNames,
           prepareStep: (options) => {
             requestSteps = options.steps;
             return {
@@ -3862,6 +3912,25 @@ export async function claimChatTurn(
   });
 }
 
+// What a reply waiting for an Allow / Deny answer was started with, saved with it
+// by the server (see `thinkingRequest` below).
+function readThinkingRequest(
+  metadata: unknown
+): { hash: string; categories: ChatToolCategorySlug[] } | undefined {
+  const saved = (
+    metadata as
+      | { thinkingRequest?: { hash?: unknown; categories?: unknown } }
+      | null
+      | undefined
+  )?.thinkingRequest;
+  if (typeof saved?.hash !== 'string' || !Array.isArray(saved.categories))
+    return undefined;
+  return {
+    hash: saved.hash,
+    categories: saved.categories.filter(isChatToolCategorySlug),
+  };
+}
+
 async function processChatMessageStream(
   messages: ChatMessage[],
   serviceConfigId: string,
@@ -3966,14 +4035,35 @@ async function processChatMessageStream(
     // (a strict ceiling); an empty one falls through to auto-classification.
     // In a coach's thread the coach's data access is the limit instead.
     const answered = messages.at(-1);
+    const answersApproval =
+      answered?.role === 'assistant' &&
+      Boolean(
+        answered.parts?.some((part) => part.state === 'approval-responded')
+      );
     coachId = await resolveTurnCoachId(
       authenticatedUserId,
       coachId,
-      answered?.role === 'assistant' &&
-        answered.parts?.some((part) => part.state === 'approval-responded')
-        ? answered.id
-        : undefined
+      answersApproval ? answered.id : undefined
     );
+    const bindsThinking = bindsThinkingToRequest(
+      aiService.service_type,
+      modelName
+    );
+    // A reply that goes on after an Allow / Deny answer must send the request
+    // it started with, so its tools are picked from what was there then.
+    const turnMessages =
+      bindsThinking && answersApproval ? messages.slice(0, -1) : messages;
+    const startedWith =
+      bindsThinking && answersApproval && answered.id
+        ? readThinkingRequest(
+            (
+              await chatRepository.getChatHistoryEntryById(
+                answered.id,
+                authenticatedUserId
+              )
+            )?.metadata
+          )
+        : undefined;
     const coachContext = await getCoachChatContext(
       userId,
       authenticatedUserId,
@@ -3996,10 +4086,13 @@ async function processChatMessageStream(
           conversationId
         );
     let pickedCategories: readonly ChatToolCategorySlug[] = [];
-    if (!process.env.VITEST && !categoriesAreManual) {
+    if (startedWith && !categoriesAreManual) {
+      pickedCategories = startedWith.categories;
+      activeCategories = pickedCategories;
+    } else if (!process.env.VITEST && !categoriesAreManual) {
       const recentSets = recentCategorySets(categoryKey);
       pickedCategories = await classifyUserIntent(
-        messages,
+        turnMessages,
         modelInstance,
         aiService.service_type,
         modelName,
@@ -4021,6 +4114,7 @@ async function processChatMessageStream(
       systemPromptContent,
       tools,
       activeToolNames,
+      deferredToolsByCategory,
       prepareStep,
       toolProfile,
       foodPhotoEstimateSink,
@@ -4054,11 +4148,12 @@ async function processChatMessageStream(
           content: '',
         }
       ),
-      heldBackChatTools(messages),
+      heldBackChatTools(turnMessages),
       approvals,
       actorIsAdmin,
       true,
-      fullToolCategories(messages)
+      fullToolCategories(turnMessages),
+      bindsThinking
     );
 
     const lastMessage = messages.at(-1);
@@ -4226,6 +4321,19 @@ async function processChatMessageStream(
       );
     refuseWritesWhenReadOnly(tools, writeRules);
     refuseRepeatedAdds(tools);
+    // A fixed request sends every tool from the first step, the rest deferred.
+    const fixedToolNames = deferredToolsByCategory
+      ? approvalGate.toolsInMode(Object.keys(tools))
+      : undefined;
+    if (deferredToolsByCategory && fixedToolNames && activeToolNames)
+      deferUnloadedTools(
+        tools,
+        activeToolNames,
+        fixedToolNames,
+        deferredToolsByCategory
+      );
+
+    let sentFixedTools = fixedToolNames?.length ?? 0;
 
     const chatProviderOptions = buildChatProviderOptions(
       aiService.service_type,
@@ -4241,10 +4349,29 @@ async function processChatMessageStream(
       tools,
       activeToolNames
     );
+    const historyWindow = buildLlmWindow(conversationMessages, toolProfile);
+    const thinkingRequest = bindsThinking
+      ? {
+          hash: await requestPrefixHash(
+            systemPromptContent,
+            tools,
+            fixedToolNames ?? activeToolNames ?? Object.keys(tools),
+            historyWindow
+          ),
+          categories: pickedCategories,
+        }
+      : undefined;
+    // Something else changed while the answer was awaited (settings, the day):
+    // thinking from before is no longer valid, and sending it fails the reply.
+    const keepsThinking =
+      !thinkingRequest || startedWith?.hash === thinkingRequest.hash;
     const llmMessages = [
-      ...buildLlmWindow(conversationMessages, toolProfile),
+      ...historyWindow,
       ...(continuation
-        ? await convertToModelMessages([continuation], { tools })
+        ? await convertToModelMessages(
+            [keepsThinking ? continuation : withoutThinking(continuation)],
+            { tools }
+          )
         : []),
     ];
 
@@ -4273,18 +4400,30 @@ async function processChatMessageStream(
       // Narrows the published/sent tool schemas to this turn's classified
       // categories; sparky_enable_tools lets the model escalate mid-request
       // via prepareStep if it turns out to need a dormant category.
-      activeTools: activeToolNames,
+      activeTools: fixedToolNames ?? activeToolNames,
       repairToolCall: repairRemovedToolCall,
       prepareStep: (options) => {
         requestSteps = options.steps;
         approvalGate.prepareStep(options);
         const next = prepareStep?.(options) ?? {};
+        const activeTools = approvalGate.restrictActiveTools(
+          fixedToolNames ??
+            next.activeTools ??
+            activeToolNames ??
+            Object.keys(tools)
+        );
+        const toolWasRemoved =
+          fixedToolNames !== undefined && activeTools.length < sentFixedTools;
+        sentFixedTools = activeTools.length;
         return {
           ...next,
           ...lastStepAnswers(toolProfile, options.steps.length),
-          activeTools: approvalGate.restrictActiveTools(
-            next.activeTools ?? activeToolNames ?? Object.keys(tools)
-          ),
+          activeTools,
+          // An outside tool had to go, which is worth more than the thinking
+          // so far: that is no longer valid without the tool.
+          ...(toolWasRemoved
+            ? { messages: withoutThinkingInMessages(options.messages) }
+            : {}),
         };
       },
       toolApproval: approvals
@@ -4521,6 +4660,13 @@ async function processChatMessageStream(
               user_id: authenticatedUserId,
               metadata: {
                 ...(turnId ? { turnId } : {}),
+                ...(thinkingRequest &&
+                responseMessage.parts.some(
+                  (part) =>
+                    'state' in part && part.state === 'approval-requested'
+                )
+                  ? { thinkingRequest }
+                  : {}),
                 custom: {
                   outsideSource: outsideSource(),
                   savedMessageId: responseMessage.id,

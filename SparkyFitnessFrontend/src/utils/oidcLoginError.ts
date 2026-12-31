@@ -22,12 +22,20 @@ export function oidcLoginErrorMessage(
         'auth.oidcErrors.signupDisabled',
         'There is no SparkyFitness account for this login, and new accounts are turned off. Ask your administrator for help.'
       );
+    case 'email_not_verified':
+      return t(
+        'auth.oidcErrors.emailNotVerified',
+        'This account cannot use this login until its email address is verified. Verify the address first, then try again.'
+      );
     case 'access_denied':
       return t(
         'auth.oidcErrors.accessDenied',
         'The login was cancelled, or your login provider did not allow it.'
       );
     case 'invalid_state':
+    case 'state_invalid':
+    case 'state_mismatch':
+    case 'state_not_found':
       return t(
         'auth.oidcErrors.expired',
         'The login took too long or was interrupted. Please try again.'

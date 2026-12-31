@@ -72,6 +72,21 @@ describe('a failed provider login', () => {
     expect(mockStartLogin).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['signup_disabled', /new accounts are turned off/],
+    ['signup+disabled', /new accounts are turned off/],
+    ['email_not_verified', /until its email address is verified/],
+    ['access_denied', /login was cancelled/],
+    ['invalid_state', /took too long/],
+    ['state_mismatch', /took too long/],
+    ['state_not_found', /took too long/],
+    ['state_invalid', /took too long/],
+  ])('explains %s', (code, text) => {
+    openLogin(`/error?error=${code}`);
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(mockStartLogin).not.toHaveBeenCalled();
+  });
+
   it('never shows text from the address', () => {
     openLogin('/login?error=Call+555-1234&error_description=Call+555-1234');
     expect(screen.queryByText(/555-1234/)).not.toBeInTheDocument();

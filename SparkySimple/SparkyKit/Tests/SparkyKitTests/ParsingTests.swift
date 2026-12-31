@@ -151,6 +151,17 @@ import Testing
     }
 }
 
+@Suite struct DanishDatesTests {
+    @Test(arguments: [
+        ("Protein 150 g → 120 g, from Dec 31", "Protein 150 g → 120 g, fra 31. dec."),
+        ("Æg, May 2 → May 3", "Æg, 2. maj → 3. maj"),
+        ("Mars bar, 2 stk.", "Mars bar, 2 stk."),
+    ])
+    func translates(english: String, danish: String) {
+        #expect(DanishDates.translate(english) == danish)
+    }
+}
+
 @Suite struct MarkdownTests {
     @Test func splitsBlocks() {
         let blocks = MarkdownBlock.blocks(

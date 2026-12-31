@@ -12,6 +12,10 @@ final class SparkyUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    override func tearDown() async throws {
+        XCUIDevice.shared.appearance = .light
+    }
+
     private func launch(loggedIn: Bool = true, extra: [String] = []) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(da)", "-AppleLocale", "da_DK"] + extra
@@ -76,7 +80,11 @@ final class SparkyUITests: XCTestCase {
             String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10) + "Testpass123!")
         app.buttons["Log ind"].tap()
         see("Fortæl mig", in: app)
+        see("Skal jeg altid være venlig?", in: app)
         picture("03-start")
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        picture("00-ikon")
 
         // The login is kept when the app is opened again.
         app.terminate()
@@ -141,7 +149,8 @@ final class SparkyUITests: XCTestCase {
         // The picker belongs to iOS, which reports its pictures as not tappable.
         photo.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()
         picture("billedvaelger")
-        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        // The round check mark at the top right of the picker.
+        app.coordinate(withNormalizedOffset: .init(dx: 0.9, dy: 0.165)).tap()
         let remove = app.buttons["Fjern billedet"]
         XCTAssertTrue(remove.waitForExistence(timeout: 20))
         app.buttons["Send"].tap()
@@ -149,7 +158,7 @@ final class SparkyUITests: XCTestCase {
         picture("08-billede")
     }
 
-    func test5SettingsAndLogOut() throws {
+    func test6SettingsAndLogOut() throws {
         let app = try launch()
         app.buttons["Indstillinger"].tap()
         let morning = app.switches.matching(NSPredicate(format: "label CONTAINS 'Om morgenen'"))
@@ -160,11 +169,13 @@ final class SparkyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Fortsæt"].waitForExistence(timeout: 20))
     }
 
-    func test6LargeText() throws {
+    func test5LargeTextInTheDark() throws {
+        XCUIDevice.shared.appearance = .dark
         let app = try launch(extra: [
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
         ])
         see("Kalorier", in: app)
+        sleep(3)
         picture("10-stor-tekst")
     }
 }

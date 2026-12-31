@@ -29,14 +29,17 @@ struct LoginView: View {
         NavigationStack {
             Form {
                 Section {
+                } header: {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Hej, jeg er Sparky")
                             .font(.largeTitle.bold())
                             .fontDesign(.rounded)
-                        Text(intro).foregroundStyle(.secondary)
+                            .foregroundStyle(.primary)
+                        Text(intro)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
                     }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(.init())
+                    .textCase(nil)
                 }
                 switch step {
                 case .server: serverStep
@@ -87,6 +90,7 @@ struct LoginView: View {
                 .autocorrectionDisabled()
                 .onSubmit(connect)
                 .accessibilityLabel("Serverens adresse")
+        } footer: {
             submit("Fortsæt", isReady: !address.isEmpty, action: connect)
         }
     }
@@ -94,9 +98,12 @@ struct LoginView: View {
     @ViewBuilder private func loginStep(_ server: ServerInfo) -> some View {
         if !server.providers.isEmpty {
             Section {
-                ForEach(server.providers) { provider in
-                    submit("Log ind med \(provider.name)", isReady: true) {
-                        logIn(with: provider, on: server)
+            } footer: {
+                VStack(spacing: 12) {
+                    ForEach(server.providers) { provider in
+                        submit("Log ind med \(provider.name)", isReady: true) {
+                            logIn(with: provider, on: server)
+                        }
                     }
                 }
             }
@@ -104,11 +111,13 @@ struct LoginView: View {
         if usesAPIKey {
             Section {
                 SecureField("API-nøgle", text: $apiKey)
-                submit("Log ind", isReady: !apiKey.isEmpty) {
-                    work { model.logIn(try await client.logIn(apiKey: apiKey, on: server)) }
-                }
             } footer: {
-                Text("Du laver en API-nøgle på hjemmesiden under Indstillinger. Den skal have fuld adgang.")
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Du laver en API-nøgle på hjemmesiden under Indstillinger. Den skal have fuld adgang.")
+                    submit("Log ind", isReady: !apiKey.isEmpty) {
+                        work { model.logIn(try await client.logIn(apiKey: apiKey, on: server)) }
+                    }
+                }
             }
         } else if server.allowsEmail {
             Section {
@@ -120,6 +129,7 @@ struct LoginView: View {
                 SecureField("Adgangskode", text: $password)
                     .textContentType(.password)
                     .onSubmit { logInWithEmail(server) }
+            } footer: {
                 submit("Log ind", isReady: !email.isEmpty && !password.isEmpty) {
                     logInWithEmail(server)
                 }
@@ -139,19 +149,20 @@ struct LoginView: View {
             TextField("Kode", text: $code)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
-            submit("Log ind", isReady: code.count >= 6) {
-                work {
-                    model.logIn(
-                        try await client.verify(
-                            code: code, method: codeMethod, for: challenge, on: server))
-                }
-            }
             if challenge.methods.contains(.email) {
                 Button("Send en kode på e-mail") {
                     work {
                         try await client.sendEmailCode(for: challenge, on: server)
                         codeMethod = .email
                     }
+                }
+            }
+        } footer: {
+            submit("Log ind", isReady: code.count >= 6) {
+                work {
+                    model.logIn(
+                        try await client.verify(
+                            code: code, method: codeMethod, for: challenge, on: server))
                 }
             }
         }
@@ -161,13 +172,12 @@ struct LoginView: View {
         _ title: String, isReady: Bool, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text(title).frame(maxWidth: .infinity)
+            Text(title).font(.body.weight(.semibold)).frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .disabled(!isReady)
-        .listRowBackground(Color.clear)
-        .listRowInsets(.init(top: 8, leading: 0, bottom: 0, trailing: 0))
+        .padding(.top, 8)
     }
 
     // MARK: Actions

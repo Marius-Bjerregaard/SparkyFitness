@@ -12,43 +12,34 @@ struct ChatView: View {
     private var chat: ChatStore { session.chat }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 20) {
-                    if chat.isLoaded && chat.messages.isEmpty { greeting }
-                    ForEach(chat.messages) { message in
-                        MessageView(
-                            message: message, isLatest: message.id == chat.messages.last?.id,
-                            canAnswer: chat.canAnswer(message),
-                            onAnswer: { chat.answer($0, in: message.id, allow: $1) },
-                            onChoose: { send($0) })
-                    }
-                    if chat.phase == .waiting { waiting }
-                    if chat.needsAIService { missingAI }
-                    if let problem = chat.problem { trouble(problem) }
-                    if showsToneQuestion { toneQuestion }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 20) {
+                if chat.isLoaded && chat.messages.isEmpty { greeting }
+                ForEach(chat.messages) { message in
+                    MessageView(
+                        message: message, isLatest: message.id == chat.messages.last?.id,
+                        canAnswer: chat.canAnswer(message),
+                        onAnswer: { chat.answer($0, in: message.id, allow: $1) },
+                        onChoose: { send($0) })
                 }
-                .padding()
+                if chat.phase == .waiting { waiting }
+                if chat.needsAIService { missingAI }
+                if let problem = chat.problem { trouble(problem) }
+                if showsToneQuestion { toneQuestion }
             }
-            .scrollPosition($position)
-            .defaultScrollAnchor(chat.messages.isEmpty ? .top : .bottom)
-            .scrollDismissesKeyboard(.interactively)
-            .overlay {
-                if !chat.isLoaded && chat.problem == nil { ProgressView() }
-            }
-            .safeAreaBar(edge: .top) { TodayBar(today: session.today) }
-            .safeAreaBar(edge: .bottom) {
-                Composer(
-                    isBusy: chat.phase == .waiting || chat.phase == .answering, text: $draft,
-                    onSend: { send($0, pictures: $1) }, onStop: chat.stop)
-            }
-            .navigationTitle("I dag")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Indstillinger", systemImage: "gearshape") { showsSettings = true }
-                }
-            }
+            .padding()
+        }
+        .scrollPosition($position)
+        .defaultScrollAnchor(chat.messages.isEmpty ? .top : .bottom)
+        .scrollDismissesKeyboard(.interactively)
+        .overlay {
+            if !chat.isLoaded && chat.problem == nil { ProgressView() }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .safeAreaBar(edge: .bottom) {
+            Composer(
+                isBusy: chat.phase == .waiting || chat.phase == .answering, text: $draft,
+                onSend: { send($0, pictures: $1) }, onStop: chat.stop)
         }
         .sheet(isPresented: $showsSettings) { SettingsView(session: session) }
         .task { await session.refresh() }
@@ -65,6 +56,31 @@ struct ChatView: View {
         let isSent = chat.send(text, pictures: pictures)
         withAnimation { position.scrollTo(edge: .bottom) }
         return isSent
+    }
+
+    /// Has a background of its own, so the conversation never shows through
+    /// the numbers.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("I dag")
+                    .font(.title2.bold())
+                    .fontDesign(.rounded)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Indstillinger", systemImage: "gearshape") { showsSettings = true }
+                    .labelStyle(.iconOnly)
+                    .font(.title3)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .padding(.leading)
+            .padding(.trailing, 6)
+            TodayBar(today: session.today)
+        }
+        .padding(.bottom, 4)
+        .background(.background)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private var greeting: some View {

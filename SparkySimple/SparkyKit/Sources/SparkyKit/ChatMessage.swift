@@ -118,7 +118,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
             let summary = metadata["custom"]?["outsideSource"]?["approvalSummaries"]?[callID],
             let text = summary["text"]?.string
         else { return nil }
-        return (text, summary["kind"]?.string == "delete")
+        return (DanishDates.translate(text), summary["kind"]?.string == "delete")
     }
 
     /// Calls nobody answered do not run once the conversation moves on.

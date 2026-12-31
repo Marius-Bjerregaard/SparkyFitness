@@ -16,6 +16,7 @@ struct SparkySimpleApp: App {
                 }
             }
             .environment(model)
+            .tint(.sparky)
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

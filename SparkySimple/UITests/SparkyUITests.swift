@@ -182,6 +182,25 @@ final class SparkyUITests: XCTestCase {
         picture("07-venligt-svar")
     }
 
+    /// Apple's own check of contrast, labels, sizes and large text.
+    func test6Accessibility() throws {
+        let app = try launch(loggedIn: true)
+        say("Jeg har drukket vand", in: app)
+        see("500 ml", in: app)
+        sleep(2)
+        try app.performAccessibilityAudit { issue in
+            print("AUDIT samtale:", issue.compactDescription, issue.element?.debugDescription ?? "-")
+            return false
+        }
+        app.buttons["Indstillinger"].tap()
+        XCTAssertTrue(app.buttons["Log ud"].waitForExistence(timeout: 20))
+        sleep(2)
+        try app.performAccessibilityAudit { issue in
+            print("AUDIT indstillinger:", issue.compactDescription, issue.element?.debugDescription ?? "-")
+            return false
+        }
+    }
+
     func test3Stop() throws {
         let app = try launch()
         say("svar langsomt", in: app)

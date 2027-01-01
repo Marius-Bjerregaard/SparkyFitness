@@ -1,18 +1,21 @@
 import Foundation
 
 /// What only this phone knows about the conversation: the message the server
-/// has not got yet, and answers that logged something but broke off, which the
-/// server does not keep.
+/// has not got yet, and answers that logged something, which the server does
+/// not keep when they break off.
 struct ChatMemory {
     struct Entry: Codable {
         var turnID: String
         var message: ChatMessage
+        /// It was posted, so the server may have it without having said so.
+        var posted: Bool?
     }
 
     private struct Content: Codable {
         var owner: String
         var unsent: Entry?
         var broken: [Entry] = []
+        var doubtful: [String]?
     }
 
     private static let mostBroken = 5
@@ -40,6 +43,21 @@ struct ChatMemory {
 
     var broken: [Entry] { content.broken }
 
+    /// Turns whose message may have arrived although the person got it back.
+    var doubtful: [String] {
+        get { content.doubtful ?? [] }
+        set {
+            content.doubtful = newValue.isEmpty ? nil : newValue
+            save()
+        }
+    }
+
+    mutating func drop(turnID: String) {
+        guard content.broken.contains(where: { $0.turnID == turnID }) else { return }
+        content.broken.removeAll { $0.turnID == turnID }
+        save()
+    }
+
     mutating func keep(_ message: ChatMessage, turnID: String) {
         content.broken.removeAll { $0.turnID == turnID }
         content.broken = (content.broken + [Entry(turnID: turnID, message: message)])
@@ -50,6 +68,7 @@ struct ChatMemory {
     mutating func erase() {
         content.unsent = nil
         content.broken = []
+        content.doubtful = nil
         if let file { try? FileManager.default.removeItem(at: file) }
     }
 

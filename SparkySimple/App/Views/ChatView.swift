@@ -6,8 +6,10 @@ struct ChatView: View {
     let session: Session
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
     @State private var toneProblem: String?
     @State private var draft = ""
+    @State private var pictures: [Picture] = []
     @State private var showsSettings = false
     @State private var position = ScrollPosition(edge: .bottom)
 
@@ -16,21 +18,23 @@ struct ChatView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
+                // Fixed at the top, large text would leave no room to read.
+                if typeSize.isAccessibilitySize { TodayBar(today: session.today) }
                 if chat.isLoaded && chat.messages.isEmpty { greeting }
                 ForEach(chat.messages) { message in
                     MessageView(
                         message: message, isLatest: message.id == chat.messages.last?.id,
                         canAnswer: chat.canAnswer(message),
                         onAnswer: { chat.answer($0, in: message.id, allow: $1) },
-                        onChoose: { send($0) })
+                        onChoose: { send($0) }
+                    )
+                    .equatable()
                 }
                 if chat.phase == .waiting { waiting }
                 if chat.needsAIService { missingAI }
                 if let problem = chat.problem { Text(problem).foregroundStyle(.secondary) }
-                if chat.canRetry || chat.canTakeBack { wayOut }
+                if chat.canRetry || chat.canTakeBack || chat.canWriteAgain { wayOut }
                 if showsToneQuestion { toneQuestion }
-                // Fixed at the top, large text would leave no room to read.
-                if typeSize.isAccessibilitySize { TodayBar(today: session.today) }
             }
             .padding()
         }
@@ -38,19 +42,33 @@ struct ChatView: View {
         .defaultScrollAnchor(chat.messages.isEmpty ? .top : .bottom)
         .scrollDismissesKeyboard(.interactively)
         .overlay {
-            if !chat.isLoaded && chat.problem == nil { ProgressView() }
+            if !chat.isLoaded && chat.messages.isEmpty && chat.problem == nil { ProgressView() }
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaBar(edge: .bottom) {
             Composer(
                 isBusy: chat.phase == .waiting || chat.phase == .answering,
-                isReady: chat.phase == .idle, text: $draft,
-                onSend: { send($0, pictures: $1) }, onStop: chat.stop)
+                isReady: chat.phase == .idle, text: $draft, pictures: $pictures,
+                onSend: { send($0, pictures: $1) }, onStop: { putBack(chat.stop()) })
         }
         .sheet(isPresented: $showsSettings) { SettingsView(session: session) }
-        .task { await session.refresh() }
-        .onChange(of: chat.finishedTurns) {
+        // Only when the app is open: iOS also starts it to look for messages
+        // from the coach, and those must not count as read then.
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { Task { await session.refresh() } }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+                .receive(on: RunLoop.main)
+        ) { _ in
             Task { await session.refreshToday() }
+        }
+        .onChange(of: chat.finishedTurns) {
+            readAloud()
+            Task { await session.refreshToday() }
+        }
+        .onChange(of: chat.problem) { _, problem in
+            if let problem { AccessibilityNotification.Announcement(problem).post() }
         }
         .onChange(of: chat.isLoggedOut) { _, loggedOut in
             if loggedOut { model.logOut(keepingUnsent: true) }
@@ -62,6 +80,29 @@ struct ChatView: View {
         let isSent = chat.send(text, pictures: pictures)
         withAnimation { position.scrollTo(edge: .bottom) }
         return isSent
+    }
+
+    /// Puts a message back in the field, before anything written since.
+    private func putBack(_ old: Draft?) {
+        guard let old else { return }
+        draft = [old.text, draft].filter { !$0.isEmpty }.joined(separator: " ")
+        Task {
+            var returned: [Picture] = []
+            for data in old.pictures {
+                if let picture = await Picture.make(from: data) { returned.append(picture) }
+            }
+            pictures = returned + pictures
+        }
+    }
+
+    /// VoiceOver says when an answer is ready, as it is otherwise not noticed.
+    private func readAloud() {
+        guard chat.phase == .idle, let answer = chat.messages.last, answer.role == .assistant
+        else { return }
+        let question = answer.pendingApprovals.isEmpty ? "" : "Sparky spørger, om det er i orden."
+        let words = answer.text.replacingOccurrences(of: "**", with: "")
+        let text = [words, question].filter { !$0.isEmpty }.joined(separator: " ")
+        if !text.isEmpty { AccessibilityNotification.Announcement(text).post() }
     }
 
     /// Has a background of its own, so the conversation never shows through
@@ -142,9 +183,9 @@ struct ChatView: View {
         HStack {
             if chat.canRetry { Button("Prøv igen") { chat.retry() } }
             if chat.canTakeBack {
-                Button("Ret beskeden") {
-                    draft = [chat.takeBack(), draft].filter { !$0.isEmpty }.joined(separator: " ")
-                }
+                Button("Ret beskeden") { putBack(chat.takeBack()) }
+            } else if chat.canWriteAgain {
+                Button("Skriv den igen") { putBack(chat.takeBack()) }
             }
         }
         .buttonStyle(.bordered)

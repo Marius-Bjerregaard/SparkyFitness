@@ -9,13 +9,17 @@ struct Composer: View {
     /// False while a message waits for the connection to come back.
     let isReady: Bool
     @Binding var text: String
+    @Binding var pictures: [Picture]
     /// Returns whether it was sent.
     let onSend: (String, [Data]) -> Bool
     let onStop: () -> Void
 
     @State private var dictation = Dictation()
     @State private var textBeforeDictation = ""
-    @State private var pictures: [Picture] = []
+    /// What dictation last put in the field.
+    @State private var dictated = ""
+    /// False just after sending, so a double tap does not stop the answer.
+    @State private var canStop = false
     /// Pictures on their way from the library, often from iCloud.
     @State private var loading = 0
     @State private var pictureFailed = false
@@ -55,7 +59,18 @@ struct Composer: View {
             }
         }
         .onChange(of: dictation.text) { _, spoken in
-            text = [textBeforeDictation, spoken].filter { !$0.isEmpty }.joined(separator: " ")
+            guard !spoken.isEmpty else { return }
+            // The person is correcting the text, and their word is the last.
+            guard text == dictated else { return dictation.cancel() }
+            dictated = [textBeforeDictation, spoken].filter { !$0.isEmpty }
+                .joined(separator: " ")
+            text = dictated
+        }
+        .task(id: isBusy) {
+            canStop = false
+            guard isBusy else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { canStop = true }
         }
         .onDisappear { dictation.cancel() }
         .onChange(of: scenePhase) { _, phase in
@@ -121,6 +136,7 @@ struct Composer: View {
     @ViewBuilder private var mainButton: some View {
         if isBusy {
             round("Stop svaret", icon: "stop.fill", action: onStop)
+                .disabled(!canStop)
         } else if dictation.isListening {
             round("Færdig med at tale", icon: "checkmark") { dictation.stop() }
                 .symbolEffect(.pulse)
@@ -130,6 +146,7 @@ struct Composer: View {
         } else {
             round("Tal i stedet", icon: "mic.fill") {
                 textBeforeDictation = text
+                dictated = text
                 Task { await dictation.start() }
             }
         }
@@ -152,24 +169,22 @@ struct Composer: View {
     private var thumbnails: some View {
         HStack {
             ForEach(pictures) { picture in
-                if let image = UIImage(data: picture.jpeg) {
-                    Button {
-                        pictures.removeAll { $0.id == picture.id }
-                    } label: {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 64, height: 64)
-                            .clipShape(.rect(cornerRadius: 14))
-                            .overlay(alignment: .topTrailing) {
-                                Image(systemName: "xmark.circle.fill")
-                                    .symbolRenderingMode(.palette)
-                                    .foregroundStyle(.white, .black.opacity(0.6))
-                                    .padding(4)
-                            }
-                    }
-                    .accessibilityLabel("Fjern billedet")
+                Button {
+                    pictures.removeAll { $0.id == picture.id }
+                } label: {
+                    Image(uiImage: picture.thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 64, height: 64)
+                        .clipShape(.rect(cornerRadius: 14))
+                        .overlay(alignment: .topTrailing) {
+                            Image(systemName: "xmark.circle.fill")
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, .black.opacity(0.6))
+                                .padding(4)
+                        }
                 }
+                .accessibilityLabel("Fjern billedet")
             }
             ForEach(0..<loading, id: \.self) { _ in
                 ProgressView()

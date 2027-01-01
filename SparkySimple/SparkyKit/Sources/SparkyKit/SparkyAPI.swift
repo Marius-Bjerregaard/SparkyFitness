@@ -65,7 +65,10 @@ public struct SparkyAPI: Sendable {
         _ method: String, _ path: String, query: [String: String] = [:], body: JSONValue? = nil
     ) async throws -> JSONValue {
         let (data, response) = try await Self.reaching {
-            try await http.data(for: request(method, path, query: query, body: body))
+            var request = try request(method, path, query: query, body: body)
+            // Long enough for a phone on the move, short enough to wait for.
+            request.timeoutInterval = 20
+            return try await http.data(for: request)
         }
         try Self.check(response, data)
         return data.isEmpty ? .null : (try? JSONValue(parsing: data)) ?? .null
@@ -140,6 +143,28 @@ public struct SparkyAPI: Sendable {
         _ turnID: String
     ) async throws -> (HTTPURLResponse, AsyncThrowingStream<Data, any Error>) {
         try await http.stream(for: request("GET", "/api/chat/turns/\(turnID)/stream"))
+    }
+
+    /// Whether the server ever got this turn.
+    func hasTurn(_ turnID: String) async throws -> Bool {
+        let (response, chunks) = try await Self.reaching { try await resumeTurn(turnID) }
+        switch response.statusCode {
+        case 404: return false
+        case 200, 410, 422: return true
+        default:
+            var data = Data()
+            for try await chunk in chunks { data.append(chunk) }
+            try Self.check(response, data)
+            return true
+        }
+    }
+
+    /// Tells a new account where it is, so its days begin at midnight here. The
+    /// server keeps a timezone it already has.
+    public func setTimezoneIfMissing() async {
+        _ = try? await call(
+            "POST", "/api/user-preferences/bootstrap-timezone",
+            body: ["timezone": .string(TimeZone.current.identifier)])
     }
 
     func stopTurn(_ turnID: String) async throws {

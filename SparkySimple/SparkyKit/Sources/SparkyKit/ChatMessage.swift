@@ -101,13 +101,19 @@ public struct ChatMessage: Sendable, Hashable, Identifiable, Codable {
         parts.filter { $0.state == "approval-requested" }
     }
 
-    /// Whether something may have been logged or changed on the way here.
-    var hasChanges: Bool {
-        parts.contains { part in
-            guard let call = ToolCall(part), case .change = call.kind else { return false }
+    /// The calls that logged or changed something, or may have.
+    var changes: [ToolCall] {
+        parts.compactMap(ToolCall.init).filter { call in
+            guard case .change = call.kind else { return false }
             return call.status == .done || call.status == .running
         }
     }
+
+    /// The server's word for how the turn of this message ended.
+    var turnState: String? { metadata["turnState"]?.string }
+
+    /// The person stopped the answer.
+    public var isStopped: Bool { role == .user && turnState == "cancelled" }
 
     public var isCoachMessage: Bool { metadata["custom"]?["coach"]?.object != nil }
 
@@ -126,7 +132,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable, Codable {
             let summary = metadata["custom"]?["outsideSource"]?["approvalSummaries"]?[callID],
             let text = summary["text"]?.string
         else { return nil }
-        return (DanishDates.translate(text), summary["kind"]?.string == "delete")
+        return (DanishSummary.translate(text), summary["kind"]?.string == "delete")
     }
 
     /// Calls nobody answered do not run once the conversation moves on.
@@ -139,6 +145,19 @@ public struct ChatMessage: Sendable, Hashable, Identifiable, Codable {
             parts[index].set("approval", nil)
             if parts[index].json["input"] == nil { parts[index].set("input", [:]) }
         }
+    }
+
+    /// The parts to send. The server only knows today's date, so a message from
+    /// an earlier day says when it was written.
+    func dated(now: Date = .now, calendar: Calendar = .current) -> [MessagePart] {
+        guard let createdAt, !calendar.isDate(createdAt, inSameDayAs: now),
+            !parts.contains(where: { $0.text?.hasPrefix("(Skrevet ") == true })
+        else { return parts }
+        let written = createdAt.formatted(
+            Date.FormatStyle(
+                date: .long, time: .shortened, locale: Locale(identifier: "da_DK"),
+                calendar: calendar, timeZone: calendar.timeZone))
+        return [.text("(Skrevet \(written))")] + parts
     }
 
     var outgoing: JSONValue {

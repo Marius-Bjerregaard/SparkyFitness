@@ -151,14 +151,82 @@ import Testing
     }
 }
 
-@Suite struct DanishDatesTests {
+@Suite struct DanishSummaryTests {
     @Test(arguments: [
         ("Protein 150 g → 120 g, from Dec 31", "Protein 150 g → 120 g, fra 31. dec."),
         ("Æg, May 2 → May 3", "Æg, 2. maj → 3. maj"),
         ("Mars bar, 2 stk.", "Mars bar, 2 stk."),
+        (
+            "Calories not set → 2000 kcal, Saturated fat 20 g → 15 g, from Jan 1, replacing later scheduled goals",
+            "Kalorier ikke sat → 2000 kcal, Mættet fedt 20 g → 15 g, fra 1. jan., i stedet for senere planlagte mål"
+        ),
+        ("Weight 82 kg → 81 kg, Waist 90 cm → 89 cm", "Vægt 82 kg → 81 kg, Talje 90 cm → 89 cm"),
+        ("Target weight → 80 kg", "Målvægt → 80 kg"),
+        ("Sleep saved session of 7.5 h → this log", "Søvn gemt nat på 7.5 t → den nye"),
+        (
+            "Change Havregryn, 2 dl, breakfast, Dec 31: quantity 2 → 3, meal type breakfast → lunch",
+            "Ret Havregryn, 2 dl, morgenmad, 31. dec.: mængde 2 → 3, måltid morgenmad → frokost"
+        ),
+        ("Delete Skyr 1, merged into Skyr", "Slet Skyr 1, og saml det i Skyr"),
+        ("Clear notes on Panodil", "Ryd noterne på Panodil"),
+        ("Low Fat Milk, 2 dl", "Low Fat Milk, 2 dl"),
+        ("Humør 3 → 4", "Humør 3 → 4"),
     ])
     func translates(english: String, danish: String) {
-        #expect(DanishDates.translate(english) == danish)
+        #expect(DanishSummary.translate(english) == danish)
+    }
+}
+
+@Suite struct DictationTextTests {
+    @Test func keepsWhatWasSaidBeforeAPause() {
+        var text = DictationText()
+        for heard in [
+            "Jeg", "Jeg spiste", "Jeg spiste to æg", "Jeg spiste 2 æg", "og", "og et glas mælk",
+        ] { text.hear(heard) }
+        #expect(text.text == "Jeg spiste 2 æg og et glas mælk")
+    }
+}
+
+@Suite struct SendingTests {
+    private func call(_ output: String) -> ToolCall.Status? {
+        ToolCall(
+            MessagePart([
+                "type": "tool-sparky_manage_food", "toolCallId": "1", "state": "output-available",
+                "input": ["action": "copy_from_yesterday"], "output": .string(output),
+            ]))?.status
+    }
+
+    @Test func seesWhenNothingWasSaved() {
+        #expect(call("✅ Copied 3 entries.") == .done)
+        #expect(call("Account: \"Far\"\n✅ Copied 3 entries.") == .done)
+        for output in [
+            "✅ No entries found to copy from 2026-12-31.", "Account: \"Far\"\nError [X] no",
+            "⚠️ Confirm with the user first.",
+        ] {
+            #expect(call(output) == .failed(output))
+        }
+    }
+
+    @Test func saysWhenAMessageWasWritten() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Copenhagen"))
+        let written = try #require(ChatMessage.date(from: "2026-12-31T20:04:00.000Z"))
+        let message = ChatMessage(role: .user, parts: [.text("Jeg spiste lasagne")], createdAt: written)
+        let sameDay = message.dated(now: written.addingTimeInterval(3600), calendar: calendar)
+        #expect(sameDay == message.parts)
+        let nextDay = message.dated(now: written.addingTimeInterval(36000), calendar: calendar)
+        #expect(nextDay.count == 2)
+        let note = try #require(nextDay.first?.text)
+        #expect(note.hasPrefix("(Skrevet 31. december 2026"), "\(note)")
+        #expect(note.contains("21.04"), "\(note)")
+    }
+
+    @Test @MainActor func leavesOutWhatWasStopped() {
+        let stopped = ChatMessage(
+            role: .user, parts: [.text("2 burgere")], metadata: ["turnState": "cancelled"])
+        let half = ChatMessage(role: .assistant, parts: [.text("Jeg skr")])
+        let new = ChatMessage(role: .user, parts: [.text("1 burger")])
+        #expect(ChatStore.outgoing([stopped, half, new]).count == 1)
     }
 }
 

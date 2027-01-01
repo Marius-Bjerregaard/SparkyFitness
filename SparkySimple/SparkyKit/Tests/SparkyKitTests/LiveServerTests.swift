@@ -178,13 +178,101 @@ struct LiveServerTests {
         #expect(later.messages.map(\.role) == [.user, .assistant])
     }
 
+    private func file() -> URL {
+        FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    }
+
+    @Test func asksThePersonToLookWhenNobodySawTheAnswer() async throws {
+        let account = try await account()
+        let first = await store(account)
+        first.send("Jeg har drukket vand, knæk")
+        await first.settle()
+
+        // Another phone, or this one without what it saw.
+        let second = ChatStore(api: SparkyAPI(account: account), conversationID: "x")
+        await second.load()
+        #expect(!second.canRetry)
+        #expect(second.canWriteAgain)
+        #expect(second.problem?.contains("Se dagens tal") == true)
+        #expect(second.takeBack()?.text == "Jeg har drukket vand, knæk")
+        #expect(!second.canWriteAgain)
+        #expect(second.problem == nil)
+    }
+
+    @Test func sendsBeforeTheConversationIsLoaded() async throws {
+        let account = try await account()
+        let first = await store(account)
+        first.send("Hej")
+        await first.settle()
+
+        let file = file()
+        var memory = ChatMemory(file: file, account: account)
+        memory.unsent = .init(
+            turnID: UUID().uuidString.lowercased(),
+            message: ChatMessage(role: .user, parts: [.text("Jeg spiste en gulerod")], createdAt: .now))
+        let second = ChatStore(
+            api: SparkyAPI(account: account), conversationID: "x", file: file)
+        second.send("og et æble")
+        await second.settle()
+        #expect(second.problem == nil)
+        #expect(second.isLoaded)
+        #expect(second.messages.map(\.role) == [.user, .assistant, .user, .assistant])
+        #expect(second.messages[2].text == "Jeg spiste en gulerod\n\nog et æble")
+        #expect(ChatMemory(file: file, account: account).unsent == nil)
+    }
+
+    @Test func noticesThatAMessageArrivedAfterAll() async throws {
+        let account = try await account()
+        let api = SparkyAPI(account: account)
+        let first = await store(account)
+        first.send("Jeg har drukket vand")
+        await first.settle()
+        let before = try await api.today().waterML.value
+        let arrived = try #require(try await api.history().first?.turnID)
+
+        // As when the app closed before the server answered.
+        let file = file()
+        var memory = ChatMemory(file: file, account: account)
+        memory.unsent = .init(
+            turnID: arrived,
+            message: ChatMessage(role: .user, parts: [.text("Jeg har drukket vand")]), posted: true)
+        let second = ChatStore(api: api, conversationID: "x", file: file)
+        #expect(second.takeBack()?.text == "Jeg har drukket vand")
+        second.send("Jeg har drukket vand igen")
+        await second.settle()
+        try await Task.sleep(for: .seconds(1))
+        #expect(second.problem?.contains("nåede frem") == true)
+        #expect(second.canRetry && second.canTakeBack)
+        #expect(second.messages.last?.text == "Jeg har drukket vand igen")
+        #expect(try await api.today().waterML.value == before)
+
+        second.retry()
+        await second.settle()
+        #expect(second.problem == nil)
+        #expect(try await api.today().waterML.value == before + 500)
+    }
+
+    @Test func givesAMessageBackWithItsPictures() async throws {
+        let account = Account(server: URL(string: "http://127.0.0.1:1")!, token: "x")
+        let picture = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        let store = ChatStore(
+            api: SparkyAPI(account: account), conversationID: "x", retryDelays: [.seconds(5)])
+        store.send("Min frokost", pictures: [picture])
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(store.stop() == Draft(text: "Min frokost", pictures: [picture]))
+        #expect(store.messages.isEmpty)
+        #expect(!store.canTakeBack)
+    }
+
     @Test func neverSendsAStoppedMessageAgain() async throws {
         let store = await store(try await account())
         store.send("svar langsomt")
         try await Task.sleep(for: .seconds(1))
-        store.stop()
+        #expect(store.stop() == nil)
+        #expect(store.messages.first?.isStopped == true)
         try await Task.sleep(for: .seconds(1))
         await store.load()
+        #expect(store.messages.first?.isStopped == true)
         #expect(store.phase == .idle)
         #expect(!store.canRetry)
         #expect(store.problem == nil)
@@ -277,6 +365,8 @@ struct LiveServerTests {
         #expect(store.problem != nil)
         #expect(store.messages.count == 1)
         #expect(!store.send("Hej igen"))
+        #expect(store.takeBack()?.text == "Hej")
+        #expect(store.messages.isEmpty)
     }
 
     @Test func zLogOutEndsTheSession() async throws {

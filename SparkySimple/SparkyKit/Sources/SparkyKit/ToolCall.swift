@@ -49,18 +49,29 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
             kind = .lookup
         }
 
-        let output = part.json["output"]?.string ?? ""
         switch part.state {
         case "approval-requested": status = .waiting
         case "output-denied": status = .denied
         case "output-error": status = .failed(part.json["errorText"]?.string ?? "")
         case "output-available":
-            let failed = ["Error", "❌"].contains(where: output.hasPrefix)
-            status = failed ? .failed(output) : .done
+            let output = part.json["output"]?.string ?? ""
+            status = Self.savedNothing(output) ? .failed(output) : .done
         case "approval-responded" where part.json["approval"]?["approved"]?.bool == false:
             status = .denied
         default: status = .running
         }
+    }
+
+    /// The ways a tool says that it saved nothing, as the server reads them in
+    /// `ai/chatToolApproval.ts`.
+    private static func savedNothing(_ output: String) -> Bool {
+        // A reply about a family member starts with a line naming the account.
+        let reply = output.replacing(/^Account: "(?:[^"\\]|\\.)*"\s*/, with: "")
+        return ["Error", "❌", "⚠️", "No ", "Not possible", "Not enough"]
+            .contains(where: reply.hasPrefix)
+            || reply.contains(
+                /Nothing was (?:changed|deleted|saved)|Confirm with the user first|No entries found to copy|The original copy found no entries/
+            )
     }
 
     /// What a finished call did, or nil for one that only read something.

@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 struct Picture: Identifiable, Sendable {
     let id = UUID()
     let jpeg: Data
+    let thumbnail: UIImage
 
     /// Large enough for the AI to read a food label.
     private static let longestSide = 1536
@@ -14,21 +15,33 @@ struct Picture: Identifiable, Sendable {
     /// Redraws the picture, which also leaves its place and camera data out.
     @concurrent
     static func make(from data: Data) async -> Picture? {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: longestSide,
-        ]
         let output = NSMutableData()
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+        guard let image = scaled(data, to: longestSide),
+            let thumbnail = scaled(data, to: 256),
             let destination = CGImageDestinationCreateWithData(
                 output, UTType.jpeg.identifier as CFString, 1, nil)
         else { return nil }
         CGImageDestinationAddImage(
             destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
-        return Picture(jpeg: output as Data)
+        return Picture(jpeg: output as Data, thumbnail: UIImage(cgImage: thumbnail))
+    }
+
+    /// A small copy to show in the conversation.
+    @concurrent
+    static func thumbnail(of data: Data) async -> UIImage? {
+        scaled(data, to: 800).map { UIImage(cgImage: $0) }
+    }
+
+    private static func scaled(_ data: Data, to side: Int) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: side,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }
 

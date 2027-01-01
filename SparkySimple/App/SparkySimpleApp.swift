@@ -24,9 +24,7 @@ struct SparkySimpleApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active:
-                model.restore()
-                Task { await model.session?.refresh() }
+            case .active: model.restore()
             case .background: CoachNotifier.scheduleNextCheck()
             default: break
             }

@@ -1,12 +1,18 @@
 import SparkyKit
 import SwiftUI
 
-struct MessageView: View {
+struct MessageView: View, Equatable {
     let message: ChatMessage
     let isLatest: Bool
     let canAnswer: Bool
     let onAnswer: (_ callID: String, _ allow: Bool) -> Void
     let onChoose: (String) -> Void
+
+    /// While an answer arrives, only the message that changes is drawn again.
+    nonisolated static func == (one: MessageView, other: MessageView) -> Bool {
+        one.message == other.message && one.isLatest == other.isLatest
+            && one.canAnswer == other.canAnswer
+    }
 
     var body: some View {
         switch message.role {
@@ -18,14 +24,7 @@ struct MessageView: View {
     private var userMessage: some View {
         VStack(alignment: .trailing, spacing: 6) {
             ForEach(Array(message.parts.enumerated()), id: \.offset) { _, part in
-                if let data = part.imageData, let image = UIImage(data: data) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 200, height: 200)
-                        .clipShape(.rect(cornerRadius: 20))
-                        .accessibilityLabel("Dit billede")
-                }
+                if part.type == "file" { PictureView(part: part) }
             }
             if !message.text.isEmpty {
                 Text(message.text)
@@ -33,6 +32,9 @@ struct MessageView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(.tint.opacity(0.16), in: .rect(cornerRadius: 20))
+            }
+            if message.isStopped {
+                Text("Stoppet").font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(.leading, 48)
@@ -58,6 +60,28 @@ struct MessageView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct PictureView: View {
+    let part: MessagePart
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color.clear
+            .frame(width: 200, height: 200)
+            .background(.fill.tertiary)
+            .overlay {
+                if let image { Image(uiImage: image).resizable().scaledToFill() }
+            }
+            .clipShape(.rect(cornerRadius: 20))
+            .accessibilityElement()
+            .accessibilityLabel("Dit billede")
+            .accessibilityAddTraits(.isImage)
+            .task {
+                guard image == nil, let data = part.imageData else { return }
+                image = await Picture.thumbnail(of: data)
+            }
     }
 }
 

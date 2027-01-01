@@ -1,5 +1,6 @@
 import AVFoundation
 import Observation
+import SparkyKit
 import Speech
 
 /// Turns speech into text while the person talks.
@@ -12,7 +13,8 @@ final class Dictation {
         case finishing
     }
 
-    private(set) var text = ""
+    private var heard = DictationText()
+    var text: String { heard.text }
     var problem: String?
     private var phase = Phase.idle
     private var recording: Recording?
@@ -32,7 +34,7 @@ final class Dictation {
         }
         // Stopped again while iOS asked for permission.
         guard phase == .starting else { return }
-        text = ""
+        heard = DictationText()
         let recording = Recording(recognizer: recognizer)
         self.recording = recording
         do {
@@ -78,7 +80,7 @@ final class Dictation {
 
     private func receive(_ result: Recording.Result, from recording: Recording) {
         guard recording === self.recording else { return }
-        if let text = result.text, !text.isEmpty { self.text = text }
+        if let text = result.text, !text.isEmpty { heard.hear(text) }
         if result.isLast { cancel() }
     }
 }

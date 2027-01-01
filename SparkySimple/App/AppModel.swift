@@ -59,7 +59,10 @@ final class Session {
 
     let api: SparkyAPI
     let chat: ChatStore
+    /// Nil until today's numbers are here. Yesterday's are never shown as today.
     private(set) var today: Today?
+    private var day: Date?
+    private var knowsTimezone = false
     private(set) var coach: CoachSettings?
     var toneAsked = UserDefaults.standard.bool(forKey: toneAskedKey) {
         didSet { UserDefaults.standard.set(toneAsked, forKey: Self.toneAskedKey) }
@@ -77,23 +80,32 @@ final class Session {
     }
 
     func refresh() async {
+        async let numbers: Void = refreshToday()
         if chat.phase == .interrupted {
             chat.retry()
-        } else {
-            await chat.load()
+        } else if await chat.load() {
+            CoachNotifier.removeDelivered()
         }
-        await refreshToday()
+        await numbers
         await refreshCoach()
-        CoachNotifier.removeDelivered()
         // A coach can have been turned on at the website. iOS only asks once.
         if let coach, coach.featureIsOn, coach.coaches.contains(where: \.isOn) {
             await CoachNotifier.askPermission()
         }
     }
 
-    /// Keeps the last numbers when the server cannot be reached.
+    /// Keeps the last numbers of the day when the server cannot be reached.
     func refreshToday() async {
-        if let today = try? await api.today() { self.today = today }
+        let now = Calendar.current.startOfDay(for: .now)
+        if day != now {
+            today = nil
+            day = now
+        }
+        if !knowsTimezone {
+            knowsTimezone = true
+            await api.setTimezoneIfMissing()
+        }
+        if let today = try? await api.today(), day == now { self.today = today }
     }
 
     func refreshCoach() async {

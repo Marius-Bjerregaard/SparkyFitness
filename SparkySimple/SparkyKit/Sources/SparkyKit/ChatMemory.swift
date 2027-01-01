@@ -17,6 +17,7 @@ struct ChatMemory {
         var broken: [Entry] = []
         var doubtful: [String]?
         var givenBack: Entry?
+        var warning: String?
     }
 
     private static let mostBroken = 5
@@ -63,6 +64,16 @@ struct ChatMemory {
         }
     }
 
+    /// What the person should know before they write again, until they do.
+    var warning: String? {
+        get { content.warning }
+        set {
+            guard newValue != content.warning else { return }
+            content.warning = newValue
+            save()
+        }
+    }
+
     mutating func drop(turnID: String) {
         guard content.broken.contains(where: { $0.turnID == turnID }) else { return }
         content.broken.removeAll { $0.turnID == turnID }
@@ -81,6 +92,7 @@ struct ChatMemory {
         content.broken = []
         content.doubtful = nil
         content.givenBack = nil
+        content.warning = nil
         if let file { try? FileManager.default.removeItem(at: file) }
     }
 

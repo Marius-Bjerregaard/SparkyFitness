@@ -520,6 +520,126 @@ struct LiveServerTests {
         #expect(store.messages.isEmpty)
     }
 
+    /// A conversation over the bad connection that remembers in a file.
+    private func reopened(_ file: URL) async throws -> ChatStore {
+        let account = try await account()
+        let api = SparkyAPI(
+            account: Account(server: Self.flaky, token: account.token, name: account.name))
+        return ChatStore(
+            api: api, conversationID: "x", file: file, retryDelays: [.seconds(20)])
+    }
+
+    private func statuses(_ store: ChatStore) -> [ToolCall.Status] {
+        store.messages.last?.parts.compactMap(ToolCall.init).map(\.status) ?? []
+    }
+
+    /// Stops when water is saved and nobody knows what became of the food.
+    @Test(arguments: ["half", "endless"])
+    func warnsWhenOnlySomeOfItIsKnownToBeSaved(mode: String) async throws {
+        _ = try await flakyStore(delays: [])
+        let file = file()
+        let store = try await reopened(file)
+        await store.load()
+        try await connection(mode)
+        store.send("Jeg har drukket vand, langsomt")
+        while !statuses(store).contains(.done) { try await Task.sleep(for: .milliseconds(10)) }
+        store.stop()
+        #expect(Set(statuses(store).map { "\($0)" }) == ["done", "unknown"])
+        let copy = self.file()
+        try FileManager.default.copyItem(at: file, to: copy)
+        try await Task.sleep(for: .seconds(mode == "half" ? 1 : 4))
+        #expect(store.problem?.contains("Se dagens tal") == true)
+        #expect(Set(statuses(store).map { "\($0)" }) == ["done", "unknown"])
+        // The same when the app closed right after Stop.
+        let later = try await reopened(copy)
+        await later.load()
+        #expect(later.problem?.contains("Se dagens tal") == true)
+        try await connection("ok")
+    }
+
+    @Test func keepsTheWarningUntilSomethingIsSent() async throws {
+        _ = try await flakyStore(delays: [])
+        let file = file()
+        let store = try await reopened(file)
+        await store.load()
+        try await connection("lost")
+        store.send("Jeg har drukket vand")
+        try await Task.sleep(for: .seconds(2))
+        store.stop()
+        try await Task.sleep(for: .seconds(1))
+        try await connection("down")
+        await store.load()
+        #expect(store.problem?.contains("nåede frem") == true)
+        #expect(store.problem?.contains("forbindelse") == true)
+        try await connection("ok")
+        await store.load()
+        #expect(store.problem?.contains("nåede frem") == true)
+
+        let later = try await reopened(file)
+        #expect(later.problem?.contains("nåede frem") == true)
+        await later.load()
+        #expect(later.problem?.contains("nåede frem") == true)
+        later.send("Hej")
+        await later.settle()
+        #expect(later.problem == nil)
+        await later.load()
+        #expect(later.problem == nil)
+    }
+
+    @Test func saysNothingWhenTheWholeAnswerCameAfterAll() async throws {
+        let (store, _) = try await flakyStore(delays: [.milliseconds(50)])
+        store.send("Hej")
+        while store.phase != .answering { try await Task.sleep(for: .milliseconds(10)) }
+        try await connection("busy")
+        await store.settle()
+        try await Task.sleep(for: .seconds(3))
+        try await connection("ok")
+        store.stop()
+        try await Task.sleep(for: .seconds(1))
+        #expect(store.messages.first?.turnState == "complete")
+        #expect(store.problem == nil)
+    }
+
+    @Test func aStopThatNeverArrivedHoldsNothingBack() async throws {
+        let (store, _) = try await flakyStore(delays: [.milliseconds(50)])
+        store.send("svar langsomt")
+        while store.phase != .answering { try await Task.sleep(for: .milliseconds(10)) }
+        try await connection("down")
+        store.stop()
+        try await Task.sleep(for: .milliseconds(500))
+        try await connection("ok")
+        await store.load()
+        await store.settle()
+        store.send("Hvad mangler jeg i dag?")
+        await store.settle()
+        #expect(store.problem == nil)
+        #expect(!store.canTakeBack)
+    }
+
+    @Test func aSavedAndStoppedAnswerHoldsNothingBack() async throws {
+        let (store, water) = try await flakyStore(delays: [.milliseconds(50)])
+        store.send("Jeg har drukket vand, langsomt")
+        while store.phase != .answering { try await Task.sleep(for: .milliseconds(10)) }
+        store.stop()
+        store.send("Hvad mangler jeg i dag?")
+        await store.settle()
+        try await Task.sleep(for: .seconds(1))
+        #expect(store.problem == nil)
+        #expect(!store.canTakeBack)
+        #expect(try await water() == 500)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aRequestCancelledBeforeItBeganEnds() async throws {
+        let request = try SparkyAPI.request("GET", "/api/health", server: Self.flaky)
+        let task = Task {
+            while !Task.isCancelled { await Task.yield() }
+            let (_, chunks) = try await HTTPClient().stream(for: request)
+            for try await _ in chunks {}
+        }
+        task.cancel()
+        await #expect(throws: (any Error).self) { try await task.value }
+    }
+
     @Test func zLogOutEndsTheSession() async throws {
         let api = SparkyAPI(account: try await account())
         await api.logOut()

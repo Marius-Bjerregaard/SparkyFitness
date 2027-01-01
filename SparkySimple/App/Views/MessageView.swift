@@ -135,6 +135,8 @@ private struct ToolCallView: View {
             line(title, icon: "checkmark.circle.fill", tinted: true)
         case (.change, .failed):
             line("Det blev ikke gemt.", icon: "arrow.uturn.backward.circle")
+        case (.change, .unknown):
+            line("Måske gemt. Se dagens tal.", icon: "questionmark.circle")
         default:
             EmptyView()
         }

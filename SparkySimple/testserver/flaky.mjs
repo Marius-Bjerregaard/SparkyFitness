@@ -5,11 +5,20 @@
 //   down     nothing gets through
 //   refused  as lost, and a proxy says 403 to anything about the answer
 //   busy     answers under way get a 503
+//   half     each answer also starts to save some food, and never says how it went
+//   endless  as half, and a stopped answer never ends
 import { createServer, request } from "node:http";
 
 const port = Number(process.env.FLAKY_PORT ?? 4023);
 const target = Number(process.env.SPARKY_TEST_PORT ?? 3910);
 let mode = "ok";
+
+const openCall = `data: ${JSON.stringify({
+  type: "tool-input-available",
+  toolCallId: "open",
+  toolName: "sparky_manage_food",
+  input: { action: "log_food" },
+})}\n\n`;
 
 createServer((req, res) => {
   // On a connection used before, curl sends a lost request again by itself.
@@ -42,7 +51,21 @@ createServer((req, res) => {
         ...answer.headers,
         connection: "close",
       });
+      const isHalf = posts && (mode === "half" || mode === "endless");
+      const isEndless = mode === "endless";
+      let rest = "";
       answer.on("data", (chunk) => {
+        if (isHalf) {
+          const events = (rest + chunk).split("\n\n");
+          rest = events.pop();
+          for (const event of events) {
+            if (isEndless && event.includes('"type":"abort"')) continue;
+            if (event.includes('"type":"tool-output-available"'))
+              res.write(openCall);
+            res.write(event + "\n\n");
+          }
+          return;
+        }
         // Cuts an answer that is under way.
         if (mode === "down" || mode === "busy") {
           answer.resume();
@@ -50,7 +73,9 @@ createServer((req, res) => {
         }
         res.write(chunk);
       });
-      answer.on("end", () => res.end());
+      answer.on("end", () => {
+        if (!(isHalf && isEndless)) res.end(rest);
+      });
     },
   );
   onward.on("error", () => req.socket.destroy());

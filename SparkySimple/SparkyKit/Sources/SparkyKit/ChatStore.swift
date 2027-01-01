@@ -84,6 +84,7 @@ public final class ChatStore {
         self.conversationID = conversationID
         self.retryDelays = retryDelays
         memory = ChatMemory(file: file, account: api.account)
+        problem = memory.warning
     }
 
     public var isBusy: Bool { phase != .idle }
@@ -134,13 +135,11 @@ public final class ChatStore {
             messages = all
             isLoaded = true
             needsReload = false
-            let warnings = [Self.arrivedAfterAll, Self.maybeDone]
-            let warning = problem.flatMap { warnings.contains($0) ? $0 : nil }
             problem = nil
             next = nil
-            let news = settleDoubts(loaded)
+            settleDoubts(loaded)
             if !showUnsent(loaded) { continueUnfinishedTurn(in: loaded) }
-            if phase == .idle, let told = news ?? warning { problem = told }
+            if phase == .idle, let warning = memory.warning { problem = warning }
             return true
         } catch {
             guard phase == .idle, startedTurns == turnsBefore, !(error is CancellationError)
@@ -151,6 +150,9 @@ public final class ChatStore {
             }
             next = .load
             report(error)
+            if let warning = memory.warning {
+                problem = [problem, warning].compactMap(\.self).joined(separator: " ")
+            }
             return false
         }
     }
@@ -176,7 +178,7 @@ public final class ChatStore {
                 })
             else { continue }
             var message = entry.message
-            message.settleOpenCalls(Self.unknownResult)
+            message.settleOpenCalls()
             message.createdAt = result[prompt].createdAt
             result.insert(message, at: prompt + 1)
         }
@@ -184,23 +186,20 @@ public final class ChatStore {
     }
 
     /// Ends the doubt about messages that now show in the conversation, and
-    /// returns what the person should know before writing one of them again.
-    private func settleDoubts(_ loaded: [ChatMessage]) -> String? {
+    /// keeps what the person should know before writing one of them again.
+    private func settleDoubts(_ loaded: [ChatMessage]) {
         let arrived = loaded.filter { message in
             message.turnState != nil && message.turnID.map(memory.doubtful.contains) == true
         }
-        guard !arrived.isEmpty else { return nil }
+        guard !arrived.isEmpty else { return }
         let ids = Set(arrived.compactMap(\.turnID))
         memory.doubtful.removeAll(where: ids.contains)
-        if memory.unsent != nil || memory.givenBack != nil { return Self.arrivedAfterAll }
-        // A whole answer shows what it did, and so does one kept here.
-        let isUnclear = arrived.contains { message in
-            message.turnState != "complete"
-                && !memory.broken.contains {
-                    $0.turnID == message.turnID && $0.message.changes.contains(where: \.isSaved)
-                }
+        if memory.unsent != nil || memory.givenBack != nil {
+            memory.warning = Self.arrivedAfterAll
+        } else if memory.warning == nil, arrived.contains(where: { $0.turnState != "complete" }) {
+            // Only a whole answer shows all it did.
+            memory.warning = Self.maybeDone
         }
-        return isUnclear ? Self.maybeDone : nil
     }
 
     /// Shows a message that was on its way when the app closed.
@@ -355,6 +354,7 @@ public final class ChatStore {
         }
         problem = nil
         next = nil
+        memory.warning = nil
         return draft
     }
 
@@ -438,19 +438,26 @@ public final class ChatStore {
                 if phase == .idle, needsReload || !isLoaded { await load() }
                 return
             }
-            isDone = changes.contains(where: \.isSaved)
+            isDone = changes.allSatisfy(\.isSaved)
         }
         if let message = seen?.message, !message.changes.isEmpty,
             !turn.before.contains(where: { $0.id == message.id })
         {
             memory.keep(message, turnID: turn.id)
         }
+        if isDone { memory.doubtful.removeAll { $0 == turn.id } }
         // With a new message under way, `prepare` looks instead.
-        guard phase == .idle, await load() else { return }
+        guard phase == .idle else {
+            needsReload = true
+            return
+        }
+        guard await load() else { return }
         memory.doubtful.removeAll { $0 == turn.id }
+        let prompt = messages.last { $0.role == .user && $0.turnID == turn.id }
         if !isDone, problem == nil, phase == .idle,
-            messages.contains(where: { $0.turnID == turn.id }) || turn.post?.upTo != nil
+            prompt.map({ $0.turnState != "complete" }) ?? (turn.post?.upTo != nil)
         {
+            memory.warning = Self.maybeDone
             problem = Self.maybeDone
         }
     }
@@ -473,6 +480,7 @@ public final class ChatStore {
     ) {
         problem = nil
         next = nil
+        memory.warning = nil
         let id = id ?? UUID().uuidString.lowercased()
         startedTurns += 1
         if last == nil, !messages.isEmpty {
@@ -562,6 +570,9 @@ public final class ChatStore {
                 switch outcome {
                 case .done:
                     memory.drop(turnID: turn.id)
+                    if memory.givenBack?.turnID != turn.id {
+                        memory.doubtful.removeAll { $0 == turn.id }
+                    }
                     end(turn)
                     if needsReload { await load() }
                     return
@@ -768,7 +779,13 @@ public final class ChatStore {
     }
 
     private func explain(brokenOff message: ChatMessage) {
-        if message.changes.contains(where: \.isSaved) {
+        let isSaved = message.changes.map(\.isSaved)
+        if isSaved.contains(true), isSaved.contains(false) {
+            problem =
+                "Svaret gik i stå på vejen. Det, der står som gemt, er gemt. Resten ved jeg ikke. "
+                + Self.lookFirst
+            next = nil
+        } else if isSaved.contains(true) {
             problem =
                 "Svaret gik i stå på vejen. Det, der står som gemt, er gemt, så du skal ikke skrive det igen."
             next = nil
@@ -798,7 +815,6 @@ public final class ChatStore {
         return true
     }
 
-    private static let unknownResult = "Unknown if this was saved. Look before logging it again."
     private static let arrivedAfterAll =
         "Din forrige besked nåede frem alligevel. Se den her i samtalen og i dagens tal, og ret så den nye, hvis den siger det samme."
     private static let maybeDone =

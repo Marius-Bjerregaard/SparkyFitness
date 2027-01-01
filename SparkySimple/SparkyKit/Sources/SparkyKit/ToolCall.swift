@@ -4,6 +4,8 @@ import Foundation
 public struct ToolCall: Sendable, Equatable, Identifiable {
     public enum Status: Sendable, Equatable {
         case waiting, running, done, failed(String), denied
+        /// Nobody saw how it ended.
+        case unknown
     }
 
     public enum Kind: Sendable, Equatable {
@@ -23,6 +25,8 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
     var isSaved: Bool {
         if case .change = kind { status == .done } else { false }
     }
+
+    static let unknownResult = "Unknown if this was saved. Look before logging it again."
 
     private static let subjects: [(String, name: String, place: String)] = [
         ("food", "Mad", "din maddagbog"),
@@ -71,6 +75,8 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
         switch part.state {
         case "approval-requested": status = .waiting
         case "output-denied": status = .denied
+        case "output-error" where part.json["errorText"]?.string == Self.unknownResult:
+            status = .unknown
         case "output-error": status = .failed(part.json["errorText"]?.string ?? "")
         case "output-available":
             let output = part.json["output"]?.string ?? ""

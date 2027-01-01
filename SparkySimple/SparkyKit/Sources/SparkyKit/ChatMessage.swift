@@ -137,13 +137,16 @@ public struct ChatMessage: Sendable, Hashable, Identifiable, Codable {
         return (DanishSummary.translate(text), summary["kind"]?.string == "delete")
     }
 
-    /// Calls nobody answered do not run once the conversation moves on.
-    mutating func settleOpenCalls(_ reason: String = "Did not run.") {
+    /// Calls nobody answered do not run once the conversation moves on. What
+    /// came of one under way is not known.
+    mutating func settleOpenCalls() {
         let open = ["approval-requested", "input-streaming", "input-available"]
         for index in parts.indices where parts[index].isTool {
             guard let state = parts[index].state, open.contains(state) else { continue }
             parts[index].set("state", "output-error")
-            parts[index].set("errorText", .string(reason))
+            parts[index].set(
+                "errorText",
+                .string(state == "approval-requested" ? "Did not run." : ToolCall.unknownResult))
             parts[index].set("approval", nil)
             if parts[index].json["input"] == nil { parts[index].set("input", [:]) }
         }

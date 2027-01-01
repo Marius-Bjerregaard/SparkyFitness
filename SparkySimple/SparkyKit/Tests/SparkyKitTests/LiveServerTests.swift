@@ -398,6 +398,11 @@ struct LiveServerTests {
         #expect(try await water() == 500)
     }
 
+    /// Waits for what the store learns from the server, however slow the machine.
+    private func until(_ done: () -> Bool) async throws {
+        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(50)) }
+    }
+
     @Test func stoppingInTheMiddleTellsWhatMayBeSaved() async throws {
         let (store, water) = try await flakyStore(delays: [.seconds(20)])
         try await connection("lost")
@@ -405,7 +410,7 @@ struct LiveServerTests {
         try await Task.sleep(for: .seconds(2))
         #expect(try await water() == 500)
         #expect(store.stop() != nil)
-        try await Task.sleep(for: .seconds(1))
+        try await until { store.problem != nil && !store.messages.isEmpty }
         #expect(store.problem?.contains("nåede frem") == true)
         #expect(store.messages.first?.isStopped == true)
     }
@@ -440,7 +445,7 @@ struct LiveServerTests {
         try await connection("ok")
         store.send(draft.text)
         await store.settle()
-        try await Task.sleep(for: .seconds(1))
+        try await until { store.problem != nil && store.canTakeBack }
         #expect(store.problem?.contains("nåede frem") == true)
         #expect(store.canTakeBack)
         #expect(try await water() == 500)

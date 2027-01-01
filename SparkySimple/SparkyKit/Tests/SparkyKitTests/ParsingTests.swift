@@ -367,3 +367,48 @@ import Testing
         #expect(settings.notes.count < CoachSettings.notesLimit)
     }
 }
+
+struct FastTests {
+    private let start = Date(timeIntervalSince1970: 1_790_000_000)
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    private func current(_ text: String) throws -> Fast? {
+        Fast(try JSONValue(parsing: Data(text.utf8)))
+    }
+
+    @Test func showsAFastButNotATimeToEat() throws {
+        let times = #""start_time":"2026-10-04T18:00:00.000Z","target_end_time":"2026-10-05T10:00:00.000Z""#
+        let fast = try current("{\(times),\"status\":\"ACTIVE\"}")
+        #expect(fast?.line(now: fast?.start ?? .now, calendar: calendar) == "Du har fastet i 0 min. Målet er i morgen kl. 10.00.")
+        #expect(try current("{\(times),\"is_eating_window\":true}") == nil)
+        #expect(try current("null") == nil)
+    }
+
+    @Test func tellsHowFarTheFastIs() {
+        // 1_790_000_000 is 14.13.20 UTC.
+        let fast = Fast(start: start, goal: start.addingTimeInterval(16 * 3600))
+        func line(_ minutes: Double) -> String {
+            fast.line(now: start.addingTimeInterval(minutes * 60), calendar: calendar)
+        }
+        #expect(line(5) == "Du har fastet i 5 min. Målet er i morgen kl. 6.13.")
+        #expect(line(200) == "Du har fastet i 3 t 20 min. Målet er i morgen kl. 6.13.")
+        #expect(line(800) == "Du har fastet i 13 t 20 min. Målet er kl. 6.13.")
+        #expect(line(965) == "Du har fastet i 16 t 5 min og nået dit mål.")
+        #expect(Fast(start: start, goal: nil).line(now: start) == "Du har fastet i 0 min.")
+    }
+
+    @Test func showsAnEstimateThatIsNotLogged() throws {
+        let part = MessagePart(
+            try JSONValue(
+                parsing: Data(
+                    #"{"type":"tool-sparky_estimate_meal_description","toolCallId":"a","state":"output-available","input":{},"output":{"estimate":{"totals":{"calories_kcal":520}}}}"#
+                        .utf8)))
+        let call = try #require(ToolCall(part))
+        #expect(call.kind == .estimate(calories: 520))
+        #expect(call.status == .done)
+    }
+}

@@ -5,6 +5,8 @@ En lille iPhone-app til en SparkyFitness-server. Du skriver, siger eller fotogra
 - Er noget blevet forkert, så skriv det, for eksempel "slet min frokost" eller "det var kun 2 dl". Sparky spørger, før noget ændres eller slettes.
 - Du kan bede Sparky om altid at være venlig. Det gælder så også på hjemmesiden og i den officielle app.
 - Under tandhjulet kan du lade Sparky skrive til dig, for eksempel om morgenen.
+- Under tandhjulet kan du også lade fasten starte af sig selv efter aftensmad. Den begynder forfra, hvis du spiser mere. Glemte du at skrive maden ind, så skriv hvornår, for eksempel "jeg spiste aftensmad kl. 18".
+- Du kan lukke appen, så snart du har sendt en besked. Svaret står klar, når du kommer tilbage, og du får som regel en notifikation.
 - Appen henter ikke data fra Apple Health. Behold den officielle app til det.
 
 ## Det skal du bruge

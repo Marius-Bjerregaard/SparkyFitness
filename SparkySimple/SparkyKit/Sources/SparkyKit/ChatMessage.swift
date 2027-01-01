@@ -106,7 +106,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable, Codable {
         parts.compactMap(ToolCall.init).filter { call in
             switch call.kind {
             case .change, .other: call.status == .done || call.status == .running
-            case .lookup, .question: false
+            case .lookup, .question, .estimate: false
             }
         }
     }

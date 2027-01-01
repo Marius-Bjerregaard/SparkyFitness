@@ -23,9 +23,10 @@ enum CoachNotifier {
         }
     }
 
-    static func scheduleNextCheck() {
+    /// Soon when an answer is under way, otherwise now and then.
+    static func scheduleNextCheck(soon: Bool = false) {
         let request = BGAppRefreshTaskRequest(identifier: taskID)
-        request.earliestBeginDate = .now.addingTimeInterval(30 * 60)
+        request.earliestBeginDate = .now.addingTimeInterval(soon ? 60 : 30 * 60)
         try? BGTaskScheduler.shared.submit(request)
     }
 
@@ -41,13 +42,17 @@ enum CoachNotifier {
         else { return }
         defaults.set(now, forKey: lastCheckKey)
         for message in messages {
-            let content = UNMutableNotificationContent()
-            content.title = message.coach
-            content.body = message.text
-            content.sound = .default
-            try? await UNUserNotificationCenter.current().add(
-                UNNotificationRequest(identifier: message.id, content: content, trigger: nil))
+            await notify(message.text, from: message.coach, id: message.id)
         }
+    }
+
+    static func notify(_ text: String, from title: String, id: String) async {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = text
+        content.sound = .default
+        try? await UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
     /// Opening the app shows the messages themselves.

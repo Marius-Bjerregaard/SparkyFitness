@@ -4,21 +4,35 @@ import SwiftUI
 /// Today in one calm line. Going past a goal only fills the bar.
 struct TodayBar: View {
     let today: Today?
+    let fast: Fast?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            metrics
+            if let fast {
+                TimelineView(.everyMinute) { context in
+                    Label(fast.line(now: context.date), systemImage: "moon.stars")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    private var metrics: some View {
         let layout =
             typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 20))
-        layout {
+        return layout {
             Metric(name: "Kalorier", amount: today?.calories, unit: "kcal", format: whole)
             Metric(name: "Protein", amount: today?.protein, unit: "g", format: whole)
             Metric(name: "Vand", amount: today?.waterML, unit: "l") {
                 ($0 / 1000).formatted(.number.precision(.fractionLength(1)))
             }
         }
-        .padding(.vertical, 8)
     }
 
     private func whole(_ value: Double) -> String {
@@ -83,5 +97,6 @@ private struct Metric: View {
     TodayBar(
         today: Today(
             calories: .init(value: 1240, goal: 2000), protein: .init(value: 82, goal: 120),
-            waterML: .init(value: 900, goal: 1900)))
+            waterML: .init(value: 900, goal: 1900)),
+        fast: Fast(start: .now.addingTimeInterval(-12_000), goal: .now.addingTimeInterval(45_600)))
 }

@@ -74,6 +74,40 @@ struct LiveServerTests {
         #expect(store.finishedTurns == 2)
     }
 
+    @Test func turnsOnAutomaticFasting() async throws {
+        let api = SparkyAPI(account: try await account())
+        try await api.setFastLength(14)
+        try await api.setAutomaticFast(true)
+        var settings = try await api.fastSettings()
+        #expect(settings.isAutomatic)
+        #expect(settings.hours == 14)
+        _ = try await api.currentFast()
+        try await api.setAutomaticFast(false)
+        settings = try await api.fastSettings()
+        #expect(!settings.isAutomatic)
+        #expect(settings.hours == 14)
+    }
+
+    @Test func findsAnAnswerAfterTheAppWasClosed() async throws {
+        let account = try await account()
+        let first = await store(account)
+        #expect(first.news == nil)
+        first.send("Jeg har drukket vand")
+        #expect(first.news == nil)
+        await first.waitForAnswer()
+        #expect(first.news?.contains("500 ml") == true)
+
+        // Closed in the middle of an answer, and woken later by iOS.
+        first.send("Svar langsomt")
+        while first.phase != .answering { try await Task.sleep(for: .milliseconds(50)) }
+        first.forget()
+        let second = ChatStore(
+            api: SparkyAPI(account: account), conversationID: UUID().uuidString)
+        #expect(second.news == nil)
+        await second.waitForAnswer()
+        #expect(second.news?.hasSuffix("ord80") == true)
+    }
+
     @Test(arguments: [true, false])
     func asksBeforeChangingAGoal(allow: Bool) async throws {
         let account = try await account()

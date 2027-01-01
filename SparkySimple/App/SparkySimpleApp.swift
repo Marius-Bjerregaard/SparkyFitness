@@ -25,12 +25,13 @@ struct SparkySimpleApp: App {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active: model.restore()
-            case .background: CoachNotifier.scheduleNextCheck()
+            case .background: CoachNotifier.scheduleNextCheck(soon: model.session?.chat.isBusy == true)
             default: break
             }
         }
         .backgroundTask(.appRefresh(CoachNotifier.taskID)) {
             await CoachNotifier.check()
+            await model.session?.lookForAnswer()
         }
     }
 }

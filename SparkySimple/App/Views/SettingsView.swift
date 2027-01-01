@@ -52,6 +52,27 @@ struct SettingsView: View {
                         )
                     }
                 }
+                if let fast = session.fastSettings {
+                    Section {
+                        Toggle(
+                            "Start efter aftensmad",
+                            isOn: saving(fast.isAutomatic) { try await session.setAutomaticFast($0) })
+                        if fast.isAutomatic {
+                            Picker(
+                                "Længde",
+                                selection: saving(fast.hours) { try await session.setFastLength($0) }
+                            ) {
+                                ForEach(Set(FastSettings.lengths + [fast.hours]).sorted(), id: \.self) {
+                                    Text("\($0) timer")
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Faste")
+                    } footer: {
+                        Text("Fasten regnes fra det tidspunkt, du spiste, og begynder forfra, hvis du spiser mere. Glemte du at skrive det ind, så skriv for eksempel \"jeg spiste aftensmad kl. 18\".")
+                    }
+                }
                 if let problem {
                     Section { Text(problem).foregroundStyle(.secondary) }
                 }
@@ -87,21 +108,25 @@ struct SettingsView: View {
                     Button("Færdig", role: .close) { dismiss() }
                 }
             }
-            .task { await session.refreshCoach() }
+            .task {
+                async let fast: Void = session.refreshFastSettings()
+                await session.refreshCoach()
+                await fast
+            }
             .task(id: scenePhase) { isMuted = await CoachNotifier.isMuted() }
         }
     }
 
     /// A switch that saves on the server and only moves once that worked.
-    private func saving(
-        _ value: Bool, _ save: @escaping (Bool) async throws -> Void
-    ) -> Binding<Bool> {
+    private func saving<Value: Sendable>(
+        _ value: Value, _ save: @escaping (Value) async throws -> Void
+    ) -> Binding<Value> {
         Binding(
             get: { value },
-            set: { on in
+            set: { new in
                 Task {
                     do {
-                        try await save(on)
+                        try await save(new)
                         problem = nil
                         isMuted = await CoachNotifier.isMuted()
                     } catch {

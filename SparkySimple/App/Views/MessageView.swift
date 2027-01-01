@@ -133,6 +133,8 @@ private struct ToolCallView: View {
             approval
         case (.question(let options), _):
             if isLatest { choices(options) }
+        case (.estimate(let calories), .done):
+            estimate(calories)
         case (_, .denied):
             line("Du sagde nej. Intet er ændret.", icon: "hand.raised")
         case (.change(let title), .done):
@@ -184,6 +186,16 @@ private struct ToolCallView: View {
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.fill.tertiary, in: .rect(cornerRadius: 20))
+    }
+
+    /// The official apps show a card here. This one only needs a yes.
+    private func estimate(_ calories: Double) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            line(
+                "Cirka \(calories.formatted(.number.precision(.fractionLength(0)))) kcal. Ikke skrevet ind endnu.",
+                icon: "fork.knife")
+            if isLatest { choices(["Skriv det ind som ét måltid"]) }
+        }
     }
 
     private func choices(_ options: [String]) -> some View {

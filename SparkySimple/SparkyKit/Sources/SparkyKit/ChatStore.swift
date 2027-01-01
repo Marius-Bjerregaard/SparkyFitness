@@ -117,6 +117,33 @@ public final class ChatStore {
         while let work, phase != .idle, phase != .interrupted { await work.value }
     }
 
+    /// Follows the answer under way until it is here, also one the app was
+    /// closed in the middle of. Ends early when the connection is gone or the
+    /// caller is cancelled.
+    public func waitForAnswer() async {
+        if phase == .interrupted {
+            retry()
+        } else if phase == .idle, !isLoaded {
+            await load()
+        }
+        while phase == .waiting || phase == .answering, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    /// The latest answer in the words of a notification, or nil while there is
+    /// none.
+    public var news: String? {
+        guard phase == .idle, isLoaded,
+            let last = messages.last(where: { !$0.isCoachMessage })
+        else { return nil }
+        guard last.role == .assistant, problem == nil else { return "Jeg blev ikke færdig. Åbn appen for at se hvorfor." }
+        let question = last.pendingApprovals.isEmpty ? "" : "Er det i orden? Svar i appen."
+        let text = [last.text.replacingOccurrences(of: "**", with: ""), question]
+            .filter { !$0.isEmpty }.joined(separator: " ")
+        return text.isEmpty ? "Dit svar er klar." : text
+    }
+
     /// The answer to this broke off today, and not all it did shows here.
     public func isUnclear(_ message: ChatMessage) -> Bool {
         guard message.role == .user, message.turnState == "failed", let id = message.turnID,

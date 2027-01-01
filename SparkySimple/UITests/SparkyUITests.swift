@@ -215,6 +215,32 @@ final class SparkyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Tal i stedet"].waitForExistence(timeout: 10))
     }
 
+    /// The answer takes 20 seconds, and the app is left right after asking.
+    func test3LeavingTheAppKeepsTheAnswer() throws {
+        let app = try launch()
+        say("svar langsomt", in: app)
+        XCTAssertTrue(app.buttons["Stop svaret"].waitForExistence(timeout: 10))
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 24)
+        app.activate()
+        see("ord80", in: app, within: 5)
+    }
+
+    func test7FastAfterDinner() throws {
+        let app = try launch()
+        app.buttons["Indstillinger"].tap()
+        let automatic = app.switches["Start efter aftensmad"].firstMatch
+        for _ in 0..<4 where !automatic.isHittable { app.swipeUp() }
+        XCTAssertTrue(automatic.waitForExistence(timeout: 20))
+        automatic.switches.firstMatch.tap()
+        see("Længde", in: app)
+        picture("12-faste")
+        app.buttons["Færdig"].tap()
+        say("Jeg spiste lasagne", in: app)
+        see("Lasagnen er skrevet ind", in: app)
+        picture("13-efter-aftensmad")
+    }
+
     func test7AnswerThatBreaksOff() throws {
         let app = try launch()
         say("Jeg har drukket vand, knæk", in: app)

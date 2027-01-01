@@ -27,7 +27,11 @@ struct ChatView: View {
             // Only when the app is open: iOS also starts it to look for messages
             // from the coach, and those must not count as read then.
             .onChange(of: scenePhase, initial: true) { _, phase in
-                if phase == .active { Task { await session.refresh() } }
+                switch phase {
+                case .active: Task { await session.open() }
+                case .background: session.leave()
+                default: break
+                }
             }
             .onReceive(
                 NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
@@ -51,7 +55,7 @@ struct ChatView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 // Fixed at the top, large text would leave no room to read.
-                if typeSize.isAccessibilitySize { TodayBar(today: session.today) }
+                if typeSize.isAccessibilitySize { TodayBar(today: session.today, fast: session.fast) }
                 if chat.isLoaded && chat.messages.isEmpty { greeting }
                 ForEach(chat.messages) { message in
                     MessageView(
@@ -143,7 +147,7 @@ struct ChatView: View {
             .padding(.leading)
             .padding(.trailing, 6)
             if !typeSize.isAccessibilitySize {
-                TodayBar(today: session.today).padding(.horizontal)
+                TodayBar(today: session.today, fast: session.fast).padding(.horizontal)
             }
         }
         .padding(.bottom, 4)

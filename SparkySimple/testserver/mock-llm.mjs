@@ -74,6 +74,30 @@ function answer(messages) {
           },
         };
   }
+  if (asked.includes("lasagne")) {
+    const time = asked.match(/kl\. (\d\d):(\d\d)/);
+    return afterTool
+      ? { text: "Lasagnen er skrevet ind til aftensmad. Velbekomme!" }
+      : {
+          tool: "sparky_manage_food",
+          args: {
+            action: "create_food",
+            food_name: "Lasagne",
+            calories: 650,
+            protein: 35,
+            carbs: 60,
+            fat: 28,
+            serving_size: 1,
+            serving_unit: "portion",
+            quantity: 1,
+            unit: "portion",
+            meal_type: "dinner",
+            entry_date: today(),
+            ...(time && { entry_time: `${time[1]}:${time[2]}` }),
+            estimate_confidence: "medium",
+          },
+        };
+  }
   if (asked.includes("proteinmål")) {
     if (afterTool) {
       const denied = /denied|did not run|not run|cancelled/i.test(

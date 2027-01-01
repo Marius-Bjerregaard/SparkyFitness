@@ -14,6 +14,8 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
         /// Nothing says whether it changed something.
         case other
         case question(options: [String])
+        /// A meal the server has worked out but not logged.
+        case estimate(calories: Double)
     }
 
     public var id: String
@@ -67,6 +69,10 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
 
         if name == "sparky_ask_user" {
             kind = .question(options: (input?["options"]?.array ?? []).compactMap(\.string))
+        } else if let calories = part.json["output"]?["estimate"]?["totals"]?["calories_kcal"]?
+            .double
+        {
+            kind = .estimate(calories: calories)
         } else if let title = Self.title(verb: verb, thing: match?.name) {
             kind = .change(title: title)
         } else if Self.reads(verb) || isReader {

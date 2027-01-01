@@ -65,6 +65,11 @@ public final class ChatStore {
     private var harmless: Set<String> = []
     private var turn: Turn?
     private var work: Task<Void, Never>?
+    /// The turn whose answer is arriving right now.
+    private var streaming: String?
+    /// A stopped answer, read to its end to see what it did.
+    private var draining: Task<Void, Never>?
+    private var drained: (turnID: String, message: ChatMessage, isWhole: Bool)?
     /// Tells the server to stop. Nothing new is sent before that is known.
     private var stopping: Task<Void, Never>?
     private var next: Retry?
@@ -129,11 +134,16 @@ public final class ChatStore {
             messages = all
             isLoaded = true
             needsReload = false
+            let warning = [Self.arrivedAfterAll, Self.maybeDone].first { $0 == problem }
             problem = nil
             next = nil
             let hasArrived = settleDoubts(loaded)
             if !showUnsent(loaded) { continueUnfinishedTurn(in: loaded) }
-            if hasArrived, phase == .idle { problem = Self.arrivedAfterAll }
+            if phase == .idle {
+                if hasArrived { problem = Self.arrivedAfterAll } else if let warning {
+                    problem = warning
+                }
+            }
             return true
         } catch {
             guard phase == .idle, startedTurns == turnsBefore, !(error is CancellationError)
@@ -183,7 +193,7 @@ public final class ChatStore {
         let arrived = memory.doubtful.filter(ended.contains)
         guard !arrived.isEmpty else { return false }
         memory.doubtful.removeAll(where: arrived.contains)
-        return memory.unsent != nil || memory.givenBack.map { arrived.contains($0.turnID) } == true
+        return memory.unsent != nil || memory.givenBack != nil
     }
 
     /// Shows a message that was on its way when the app closed.
@@ -357,6 +367,7 @@ public final class ChatStore {
     public func forget() {
         work?.cancel()
         stopping?.cancel()
+        draining?.cancel()
         memory.close()
     }
 
@@ -365,12 +376,16 @@ public final class ChatStore {
     @discardableResult
     public func stop() -> Draft? {
         guard let turn, phase != .idle else { return nil }
-        work?.cancel()
-        // Something can have happened that did not show here.
-        var isUnsure = phase == .interrupted || turn.post?.upTo != nil
+        drained = nil
+        if streaming == turn.id {
+            draining = work
+        } else {
+            work?.cancel()
+            draining = nil
+        }
+        work = nil
         var draft: Draft?
         if let unsent = memory.unsent, unsent.turnID == turn.id {
-            isUnsure = true
             draft = Self.draft(of: unsent.message)
             giveUp(unsent)
             memory.givenBack = unsent
@@ -381,7 +396,6 @@ public final class ChatStore {
             {
                 messages[prompt].metadata = messages[prompt].metadata
                     .merging(["turnState": "cancelled"])
-                if !isUnsure { harmless.insert(turn.id) }
             }
             if hasAnswer { messages[messages.count - 1].settleOpenCalls() }
         }
@@ -390,22 +404,44 @@ public final class ChatStore {
         problem = nil
         next = nil
         if !memory.doubtful.contains(turn.id) { memory.doubtful.append(turn.id) }
-        stopping = Task { await settleStop(of: turn, isUnsure: isUnsure) }
+        stopping = Task { await settleStop(of: turn) }
         return draft
     }
 
     /// Once stopped, a turn cannot start any more, so the conversation on the
-    /// server shows whether it ever did.
-    private func settleStop(of turn: Turn, isUnsure: Bool) async {
+    /// server shows whether it ever did. What it did shows only in the answer.
+    private func settleStop(of turn: Turn) async {
         defer { finishedTurns += 1 }
         guard (try? await api.stopTurn(turn.id)) != nil, !Task.isCancelled else { return }
-        guard isUnsure || needsReload || !isLoaded else {
-            return memory.doubtful.removeAll { $0 == turn.id }
+        if let draining {
+            let limit = Task {
+                try? await Task.sleep(for: .seconds(3))
+                if !Task.isCancelled { draining.cancel() }
+            }
+            await draining.value
+            limit.cancel()
+        }
+        let seen = drained?.turnID == turn.id ? drained : nil
+        var isDone = false
+        if let seen, seen.isWhole {
+            let changes = seen.message.changes
+            if changes.isEmpty {
+                harmless.insert(turn.id)
+                memory.doubtful.removeAll { $0 == turn.id }
+                if phase == .idle, needsReload || !isLoaded { await load() }
+                return
+            }
+            isDone = changes.contains(where: \.isSaved)
+        }
+        if let message = seen?.message, !message.changes.isEmpty,
+            !turn.before.contains(where: { $0.id == message.id })
+        {
+            memory.keep(message, turnID: turn.id)
         }
         // With a new message under way, `prepare` looks instead.
         guard phase == .idle, await load() else { return }
         memory.doubtful.removeAll { $0 == turn.id }
-        if isUnsure, problem == nil, phase == .idle,
+        if !isDone, problem == nil, phase == .idle,
             messages.contains(where: { $0.turnID == turn.id }) || turn.post?.upTo != nil
         {
             problem = Self.maybeDone
@@ -507,13 +543,16 @@ public final class ChatStore {
         var isPosting = turn.post != nil
         var failures = 0
         var trouble: (any Error)?
-        while !Task.isCancelled {
+        while !Task.isCancelled, self.turn?.id == turn.id {
             do {
                 if turn.post != nil, body == nil {
                     guard let ready = try await prepare(&turn) else { return }
                     body = ready
                 }
-                switch try await attempt(turn, posting: isPosting ? body : nil) {
+                let outcome = try await attempt(turn, posting: isPosting ? body : nil)
+                // Stopped meanwhile. `settleStop` has the rest.
+                guard self.turn?.id == turn.id else { return }
+                switch outcome {
                 case .done:
                     memory.drop(turnID: turn.id)
                     end(turn)
@@ -625,6 +664,8 @@ public final class ChatStore {
             }
         }
 
+        streaming = turn.id
+        defer { if streaming == turn.id { streaming = nil } }
         var parser = EventStreamParser()
         var reducer: StreamReducer?
         do {
@@ -639,7 +680,12 @@ public final class ChatStore {
                     }
                     reducer?.apply(json)
                 }
-                if let reducer { show(reducer.message, in: turn) }
+                if let reducer {
+                    show(reducer.message, in: turn)
+                    if self.turn?.id != turn.id {
+                        drained = (turn.id, reducer.message, reducer.outcome != .running)
+                    }
+                }
             }
         } catch let error as URLError {
             if error.code == .cancelled || Task.isCancelled { throw CancellationError() }
@@ -715,10 +761,7 @@ public final class ChatStore {
     }
 
     private func explain(brokenOff message: ChatMessage) {
-        let isSaved = message.changes.contains { call in
-            if case .change = call.kind { call.status == .done } else { false }
-        }
-        if isSaved {
+        if message.changes.contains(where: \.isSaved) {
             problem =
                 "Svaret gik i stå på vejen. Det, der står som gemt, er gemt, så du skal ikke skrive det igen."
             next = nil

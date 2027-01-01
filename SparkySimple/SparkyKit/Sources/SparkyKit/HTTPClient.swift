@@ -67,7 +67,13 @@ private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked
     func awaitResponse(
         of task: URLSessionTask, _ continuation: CheckedContinuation<HTTPURLResponse, any Error>
     ) {
-        lock.withLock { entries[task.taskIdentifier]?.response = continuation }
+        let isWaiting = lock.withLock {
+            guard entries[task.taskIdentifier] != nil else { return false }
+            entries[task.taskIdentifier]?.response = continuation
+            return true
+        }
+        // Cancelled before it began.
+        if !isWaiting { continuation.resume(throwing: URLError(.cancelled)) }
     }
 
     func urlSession(

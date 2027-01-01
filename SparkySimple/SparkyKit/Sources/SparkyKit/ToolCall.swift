@@ -19,6 +19,11 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
     public var status: Status
     public var subject: String
 
+    /// The server said that it saved a change.
+    var isSaved: Bool {
+        if case .change = kind { status == .done } else { false }
+    }
+
     private static let subjects: [(String, name: String, place: String)] = [
         ("food", "Mad", "din maddagbog"),
         ("meal", "Måltid", "dine måltider"),

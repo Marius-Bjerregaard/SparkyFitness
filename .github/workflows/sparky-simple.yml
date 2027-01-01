@@ -51,6 +51,7 @@ jobs:
           pnpm install --frozen-lockfile --filter "sparkyfitnessserver..."
           mkdir /tmp/sparkytest
           SPARKY_TEST_DIR=/tmp/sparkytest SparkySimple/testserver/start.sh
+          xcrun simctl keychain booted add-root-cert /tmp/sparkytest/login/cert.pem
 
       - name: Test SparkyKit
         working-directory: SparkySimple/SparkyKit

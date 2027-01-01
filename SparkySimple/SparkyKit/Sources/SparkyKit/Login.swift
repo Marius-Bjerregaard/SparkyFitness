@@ -197,10 +197,15 @@ public struct LoginClient: Sendable {
     public func finishSingleSignOn(
         callback: URL, on server: ServerInfo
     ) async throws -> Account {
-        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems
-        guard let setCookie = items?.first(where: { $0.name == "cookie" })?.value else {
-            throw SparkyError.ssoFailed
+        var components = URLComponents(url: callback, resolvingAgainstBaseURL: false)
+        // The server writes a space as "+", which URLComponents leaves alone.
+        let query = components?.percentEncodedQuery
+        components?.percentEncodedQuery = query?.replacingOccurrences(of: "+", with: "%20")
+        func value(_ name: String) -> String? {
+            components?.queryItems?.first { $0.name == name }?.value
         }
+        if let error = value("error") { throw SparkyError(ssoError: error) }
+        guard let setCookie = value("cookie") else { throw SparkyError.ssoFailed }
         let (body, _) = try await auth(
             "GET", "/get-session", on: server,
             cookies: CookieHeader.cookies(fromSetCookie: setCookie))

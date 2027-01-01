@@ -95,6 +95,61 @@ final class SparkyUITests: XCTestCase {
         see("Fortæl mig", in: app)
     }
 
+    /// Types the server's address on the first screen.
+    private func findServer(in app: XCUIApplication) {
+        let address = app.textFields["Serverens adresse"]
+        XCTAssertTrue(address.waitForExistence(timeout: 20))
+        address.tap()
+        address.typeText(server)
+        app.buttons["Fortsæt"].tap()
+    }
+
+    func test9LogInWithAProvider() throws {
+        let app = try launch(loggedIn: false)
+        findServer(in: app)
+        let provider = app.buttons["Log ind med Prøve-ID"]
+        XCTAssertTrue(provider.waitForExistence(timeout: 20))
+        picture("13-udbyder")
+        provider.tap()
+        // iOS asks before it opens the provider's page.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let go = springboard.buttons.matching(
+            NSPredicate(format: "label IN {'Continue', 'Fortsæt'}")).firstMatch
+        XCTAssertTrue(go.waitForExistence(timeout: 20))
+        go.tap()
+        let link = app.webViews.links["Log ind som Sso Test"]
+        XCTAssertTrue(link.waitForExistence(timeout: 40))
+        picture("14-udbyderens-side")
+        link.tap()
+        see("Din server har ingen AI sat op endnu", in: app)
+        picture("15-ingen-ai")
+    }
+
+    func test9LogInWithAMailedCode() throws {
+        let app = try launch(loggedIn: false)
+        findServer(in: app)
+        let email = app.textFields["E-mail"]
+        XCTAssertTrue(email.waitForExistence(timeout: 20))
+        email.tap()
+        email.typeText("two@example.com")
+        app.secureTextFields["Adgangskode"].tap()
+        app.secureTextFields["Adgangskode"].typeText("Testpass123!")
+        app.buttons["Log ind"].tap()
+        see("Skriv koden fra din kode-app", in: app)
+        app.buttons["Send en kode på e-mail"].tap()
+        see("Skriv koden, du får på e-mail", in: app)
+        picture("16-kode")
+        sleep(2)
+        let port = ProcessInfo.processInfo.environment["MOCK_LOGIN_PORT"] ?? "4020"
+        let code = try String(
+            contentsOf: XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/mailed-code")),
+            encoding: .utf8)
+        app.textFields["Kode"].tap()
+        app.textFields["Kode"].typeText(code)
+        app.buttons["Log ind"].tap()
+        see("Din server har ingen AI sat op endnu", in: app)
+    }
+
     func test2Conversation() throws {
         let app = try launch()
         see("Skal jeg altid være venlig?", in: app)

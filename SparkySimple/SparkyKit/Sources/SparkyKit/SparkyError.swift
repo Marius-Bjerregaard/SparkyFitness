@@ -10,10 +10,25 @@ public enum SparkyError: Error, Equatable, LocalizedError {
     case wrongLogin
     case wrongCode
     case codeExpired
+    case emailNotVerified
     case mfaEnrollmentRequired
     case ssoFailed
+    case ssoNotLinked
+    case ssoNoAccount
     case tooManyAttempts
     case server(status: Int, message: String?)
+
+    /// The code a failed sign-in with a provider comes back with. Anyone can
+    /// write such a link, so a text in it is never shown.
+    init(ssoError code: String) {
+        self =
+            switch code.replacingOccurrences(of: " ", with: "_") {
+            case "account_not_linked": .ssoNotLinked
+            case "signup_disabled": .ssoNoAccount
+            case "email_not_verified": .emailNotVerified
+            default: .ssoFailed
+            }
+    }
 
     public var errorDescription: String? {
         switch self {
@@ -35,10 +50,16 @@ public enum SparkyError: Error, Equatable, LocalizedError {
             "Koden passer ikke. Prøv igen."
         case .codeExpired:
             "Koden er udløbet. Log ind igen, så får du en ny."
+        case .emailNotVerified:
+            "Din server mangler at få bekræftet din e-mail. Tryk på linket i den mail, den har sendt dig."
         case .mfaEnrollmentRequired:
             "Din server kræver totrinslogin. Slå det til på hjemmesiden først."
         case .ssoFailed:
             "Login blev ikke gennemført. Prøv igen."
+        case .ssoNotLinked:
+            "Det login er ikke koblet til din SparkyFitness-konto. Log ind på en anden måde, eller kobl dem på hjemmesiden."
+        case .ssoNoAccount:
+            "Der er ingen SparkyFitness-konto til det login, og nye konti er slået fra."
         case .tooManyAttempts:
             "Det gik lidt for hurtigt for serveren. Vent et øjeblik, og prøv igen."
         case .server(let status, let message):

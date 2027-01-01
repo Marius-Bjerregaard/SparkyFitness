@@ -90,7 +90,11 @@ public struct SparkyAPI: Sendable {
     static func check(_ response: HTTPURLResponse, _ data: Data) throws {
         guard !(200..<300).contains(response.statusCode) else { return }
         let body = try? JSONValue(parsing: data)
-        if body?["code"]?.string == "INVALID_TWO_FACTOR_COOKIE" { throw SparkyError.codeExpired }
+        switch body?["code"]?.string {
+        case "INVALID_TWO_FACTOR_COOKIE": throw SparkyError.codeExpired
+        case "EMAIL_NOT_VERIFIED": throw SparkyError.emailNotVerified
+        default: break
+        }
         if response.statusCode == 401 { throw SparkyError.unauthorized }
         if response.statusCode == 413 { throw SparkyError.tooLarge }
         if response.statusCode == 429 { throw SparkyError.tooManyAttempts }

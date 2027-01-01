@@ -5,9 +5,7 @@ appId: ${APP_ID}
 - tapOn: '(Message|Skriv til) Sparky.*'
 - inputText: svar langsomt
 - tapOn: 'Send message|Send besked'
-- tapOn:
-    text: 'Allow|Tillad'
-    optional: true
+- runFlow: parts/allow.yaml
 - pressKey: Home
 - extendedWaitUntil:
     visible: '.*(Sparky har svaret|Sparky has answered).*'

@@ -5,6 +5,7 @@ appId: ${APP_ID}
 - tapOn: '(Message|Skriv til) Sparky.*'
 - inputText: Jeg spiste tærte kl. 12:30
 - tapOn: 'Send message|Send besked'
+- runFlow: parts/allow.yaml
 - extendedWaitUntil:
     visible: 'Review & log|Gennemse og gem'
     timeout: 60000

@@ -5,10 +5,7 @@ appId: ${APP_ID}
 - tapOn: '(Message|Skriv til) Sparky.*'
 - inputText: Jeg har drukket vand
 - tapOn: 'Send message|Send besked'
-# The phone asks once whether the app may tell about answers.
-- tapOn:
-    text: 'Allow|Tillad'
-    optional: true
+- runFlow: parts/allow.yaml
 - extendedWaitUntil:
     visible: '.*500 ml.*'
     timeout: 60000

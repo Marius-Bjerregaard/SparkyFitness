@@ -74,4 +74,9 @@ psql -q -h 127.0.0.1 -p "$pgport" -U sparky sparky_test \
   -c "UPDATE \"user\" SET email_verified = true"
 call "$url/api/auth/sign-in/email" -d "$login" -o /dev/null
 call "$url/api/chat" -o /dev/null -d "{\"action\":\"save_ai_service_settings\",\"service_data\":{\"service_name\":\"Mock\",\"service_type\":\"openai_compatible\",\"custom_url\":\"http://127.0.0.1:${MOCK_LLM_PORT:-4010}/v1\",\"api_key\":\"test\",\"model_name\":\"mock\",\"is_active\":true}}"
+# A 24-hour clock, and none of the falling snow and stars of the season: while
+# something moves all the time, the test tool waits minutes for a still screen.
+call -X PUT "$url/api/user-preferences" -o /dev/null -d '{"time_format":"HH:mm"}'
+call -X PATCH "$url/api/user-preferences/features" -o /dev/null \
+  -d '{"mobile":{"seasonal":false}}'
 echo "Ready: $url  (test@example.com / Testpass123!)  files: $dir"

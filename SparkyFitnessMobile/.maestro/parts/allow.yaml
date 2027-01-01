@@ -1,0 +1,7 @@
+# The phone asks once, after the first message, whether the app may tell about
+# answers.
+appId: ${APP_ID}
+---
+- tapOn:
+    text: 'Allow|Tillad'
+    optional: true

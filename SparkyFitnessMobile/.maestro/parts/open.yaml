@@ -5,6 +5,11 @@ appId: ${APP_ID}
 - launchApp:
     stopApp: true
 - runFlow: close-news.yaml
+- runFlow:
+    when:
+      visible: 'Allow|Tillad'
+    commands:
+      - tapOn: 'Allow|Tillad'
 - extendedWaitUntil:
     visible: '(Message|Skriv til) Sparky.*'
     timeout: 60000

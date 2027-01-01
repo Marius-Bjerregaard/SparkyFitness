@@ -1,19 +1,18 @@
-# Tells Sparky about some water and waits for the answer.
+# The start page: tells Sparky about some water, and the numbers follow.
 appId: ${APP_ID}
 ---
 - runFlow: parts/open.yaml
-- scrollUntilVisible:
-    element: '(Ask|Spørg) Sparky.*'
-- tapOn: '(Ask|Spørg) Sparky.*'
-- extendedWaitUntil:
-    visible: '(Message|Skriv til) Sparky.*'
-    timeout: 20000
 - tapOn: '(Message|Skriv til) Sparky.*'
 - inputText: Jeg har drukket vand
 - tapOn: 'Send message|Send besked'
+# The phone asks once whether the app may tell about answers.
+- tapOn:
+    text: 'Allow|Tillad'
+    optional: true
 - extendedWaitUntil:
     visible: '.*500 ml.*'
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: 02-chat
+- assertVisible: '(Water|Vand): 0[.,]5 .*'

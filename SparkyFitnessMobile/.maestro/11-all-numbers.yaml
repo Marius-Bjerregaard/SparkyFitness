@@ -1,0 +1,7 @@
+appId: ${APP_ID}
+---
+- runFlow: parts/open.yaml
+- tapOn: 'All numbers|Alle tal'
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 11-all-numbers

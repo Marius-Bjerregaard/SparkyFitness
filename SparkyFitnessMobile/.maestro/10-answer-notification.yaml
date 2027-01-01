@@ -1,0 +1,20 @@
+# Leaves the app before a slow answer is done: a notification tells about it.
+appId: ${APP_ID}
+---
+- runFlow: parts/open.yaml
+- tapOn: '(Message|Skriv til) Sparky.*'
+- inputText: svar langsomt
+- tapOn: 'Send message|Send besked'
+- tapOn:
+    text: 'Allow|Tillad'
+    optional: true
+- pressKey: Home
+- extendedWaitUntil:
+    visible: '.*(Sparky har svaret|Sparky has answered).*'
+    timeout: 60000
+- takeScreenshot: 10-notification
+- tapOn: '.*(Sparky har svaret|Sparky has answered).*'
+- extendedWaitUntil:
+    visible: '.*ord80.*'
+    timeout: 30000
+- takeScreenshot: 10-answer

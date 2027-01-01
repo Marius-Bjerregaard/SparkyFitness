@@ -34,7 +34,7 @@ appId: ${APP_ID}
     text: 'Not Now|Ikke nu'
     optional: true
 - extendedWaitUntil:
-    visible: 'Diary|Dagbog'
+    visible: '(Message|Skriv til) Sparky.*'
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 5000

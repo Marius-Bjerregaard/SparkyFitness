@@ -5,5 +5,5 @@ appId: ${APP_ID}
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
-    visible: 'Diary|Dagbog'
+    visible: '(Message|Skriv til) Sparky.*'
     timeout: 60000

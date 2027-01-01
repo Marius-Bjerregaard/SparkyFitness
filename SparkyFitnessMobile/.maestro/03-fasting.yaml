@@ -24,6 +24,7 @@ appId: ${APP_ID}
 - tapOn: 'Dashboard|Overblik'
 - scrollUntilVisible:
     element: 'Start a fast|Start en faste'
+    centerElement: true
 - tapOn: 'Start a fast|Start en faste'
 - waitForAnimationToEnd:
     timeout: 5000

@@ -11,6 +11,29 @@ appId: ${APP_ID}
     timeout: 60000
 - takeScreenshot: 09-meal-card
 - tapOn: 'Review & log|Gennemse og gem'
+- extendedWaitUntil:
+    visible: 'Review estimate|Tjek skønnet'
+    timeout: 20000
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: 09-meal-review
+- tapOn: 'Next|Næste'
+- extendedWaitUntil:
+    visible:
+      id: photo-log-time
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 09-meal-time
+- assertVisible: '.*12[:.]30.*'
+- tapOn: 'Save|Gem'
+- extendedWaitUntil:
+    notVisible:
+      id: photo-log-time
+    timeout: 20000
+- runFlow: parts/open.yaml
+- takeScreenshot: 09-meal-start-page
+- tapOn: 'Diary|Dagbog'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 09-meal-diary

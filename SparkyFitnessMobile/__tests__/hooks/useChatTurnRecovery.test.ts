@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useChatTurnRecovery } from '../../src/hooks/useChatTurnRecovery';
 import {
   loadChatHistory,
@@ -6,6 +6,7 @@ import {
   type ChatHistoryEntry,
 } from '../../src/services/api/chatApi';
 import { getActiveServerConfig } from '../../src/services/storage';
+import { awaitedChatTurns } from '../../src/services/chatAnswerTracker';
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 jest.mock('@assistant-ui/react-ai-sdk', () => ({
@@ -73,4 +74,44 @@ it.each([
     )
   );
   expect(onError).not.toHaveBeenCalled();
+});
+
+describe('the notification about an answer', () => {
+  const noSeed: ReturnType<typeof mapHistoryToInitialMessages> = [];
+  const render = () =>
+    renderHook(() =>
+      useChatTurnRecovery(OWNER, null, noSeed, undefined, jest.fn(), jest.fn())
+    ).result;
+
+  beforeEach(() => {
+    jest.mocked(getActiveServerConfig).mockResolvedValue(null);
+  });
+
+  it('awaits a sent message until its answer is on screen', () => {
+    const hook = render();
+    let id: string | undefined;
+    act(() => {
+      id = hook.current.begin(true);
+    });
+    expect(awaitedChatTurns()).toEqual([
+      expect.objectContaining({ turnId: id, serverId: 'srv-1', coachId: null }),
+    ]);
+    act(() => hook.current.finish(false, true, false));
+    expect(awaitedChatTurns()).toHaveLength(1);
+    act(() => hook.current.finish(false, false, false));
+    expect(awaitedChatTurns()).toEqual([]);
+  });
+
+  it('awaits nothing after Stop, or for a request with no turn of its own', () => {
+    const hook = render();
+    act(() => {
+      hook.current.begin(true);
+      hook.current.stop();
+    });
+    expect(awaitedChatTurns()).toEqual([]);
+    act(() => {
+      hook.current.begin(false);
+    });
+    expect(awaitedChatTurns()).toEqual([]);
+  });
 });

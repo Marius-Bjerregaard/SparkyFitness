@@ -580,7 +580,8 @@
       "coaches": "Coaches",
       "immunizations": "Vaccine reminders",
       "cooking": "Cooking timers",
-      "bedtime": "Bedtime reminders"
+      "bedtime": "Bedtime reminders",
+      "chatAnswers": "Answers from Sparky"
     },
     "moodCheckin": {
       "title": "How are you feeling?",
@@ -680,6 +681,12 @@
       "title": "Wind down",
       "suggestionBody": "Suggested bedtime tonight: {{time}}.",
       "targetBody": "The bedtime in your settings is {{time}}."
+    },
+    "chatAnswer": {
+      "title": "Sparky has answered",
+      "body": "Open the chat to read the answer.",
+      "approvalTitle": "Sparky needs your OK",
+      "approvalBody": "Open the chat to say yes or no."
     }
   },
   "activeWorkout": {

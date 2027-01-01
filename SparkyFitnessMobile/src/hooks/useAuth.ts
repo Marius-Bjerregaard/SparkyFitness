@@ -33,6 +33,7 @@ import { cancelBedtimeRemindersForAccountChange } from '../services/bedtimeRemin
 import { cancelImmunizationRemindersForAccountChange } from '../services/immunizationReminderService';
 import { cancelRefillReminders } from '../services/refillReminderService';
 import { cancelRoutineRemindersForAccountChange } from '../services/routineReminderService';
+import { clearChatAnswersForAccountChange } from '../services/chatAnswerTracker';
 import { cancelCoachNotificationsForAccountChange } from '../services/coachNotificationService';
 import {
   cancelChallengeWeekNotifications,
@@ -151,6 +152,8 @@ export function useAuth() {
       void cancelFuelingSession().catch((err: unknown) => {
         addLog(`Failed to cancel the fueling plan: ${err}`, 'WARNING');
       });
+      // An answer to the previous account's chat message is not this one's.
+      void clearChatAnswersForAccountChange();
       // Coach notifications and alert cursors carry only the saved server,
       // so they are cleared here before any await as well. Keeping the coach
       // cleanup gate open until beginAccountChange and clearAuthCookies finish

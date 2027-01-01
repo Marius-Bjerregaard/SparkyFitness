@@ -36,7 +36,7 @@ createServer((req, res) => {
     (answer) => {
       if (isLost) {
         answer.resume();
-        return answer.on('end', () => req.socket.destroy());
+        return req.socket.destroy();
       }
       res.writeHead(answer.statusCode, {
         ...answer.headers,

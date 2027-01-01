@@ -34,6 +34,12 @@ final class AppModel {
     }
 
     func logIn(_ account: Account) {
+        // What one person was writing is not for the next.
+        let owner = "\(account.server) \(account.name ?? "")"
+        if UserDefaults.standard.string(forKey: Session.draftOwnerKey) != owner {
+            UserDefaults.standard.removeObject(forKey: Session.draftKey)
+            UserDefaults.standard.set(owner, forKey: Session.draftOwnerKey)
+        }
         AccountStorage.save(account)
         session = Session(account)
     }
@@ -59,6 +65,7 @@ final class AppModel {
 final class Session {
     static let toneAskedKey = "toneAsked"
     static let draftKey = "draft"
+    static let draftOwnerKey = "draftOwner"
     static let chatFile = URL.applicationSupportDirectory.appending(path: "chat.json")
 
     let api: SparkyAPI

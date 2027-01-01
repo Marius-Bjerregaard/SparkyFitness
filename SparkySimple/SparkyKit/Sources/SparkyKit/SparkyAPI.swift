@@ -145,31 +145,6 @@ public struct SparkyAPI: Sendable {
         try await http.stream(for: request("GET", "/api/chat/turns/\(turnID)/stream"))
     }
 
-    enum TurnState {
-        case unknown, stopped, received
-    }
-
-    /// What the server knows of this turn.
-    func state(ofTurn turnID: String) async throws -> TurnState {
-        try await Self.reaching {
-            let (response, chunks) = try await resumeTurn(turnID)
-            // An answer under way would otherwise be read to its end.
-            if response.statusCode == 200 { return .received }
-            var data = Data()
-            for try await chunk in chunks { data.append(chunk) }
-            switch response.statusCode {
-            case 404: return .unknown
-            case 410:
-                let isStopped = (try? JSONValue(parsing: data))?["cancelled"]?.bool == true
-                return isStopped ? .stopped : .received
-            case 422: return .received
-            default:
-                try Self.check(response, data)
-                return .received
-            }
-        }
-    }
-
     /// Tells a new account where it is, so its days begin at midnight here. The
     /// server keeps a timezone it already has.
     public func setTimezoneIfMissing() async {

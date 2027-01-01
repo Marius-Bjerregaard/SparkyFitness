@@ -12,7 +12,7 @@ struct ChatView: View {
     @AppStorage(Session.draftKey) private var draft = ""
     @State private var isRestoringPictures = false
     /// The answer VoiceOver last read.
-    @State private var readAnswer: String?
+    @State private var readAnswer: [MessagePart]?
     @State private var pictures: [Picture] = []
     @State private var showsSettings = false
     @State private var position = ScrollPosition(edge: .bottom)
@@ -22,6 +22,7 @@ struct ChatView: View {
     var body: some View {
         conversation
             .sheet(isPresented: $showsSettings) { SettingsView(session: session) }
+            .onAppear { if pictures.isEmpty { putBack(chat.returnedPictures) } }
             // Only when the app is open: iOS also starts it to look for messages
             // from the coach, and those must not count as read then.
             .onChange(of: scenePhase, initial: true) { _, phase in
@@ -94,11 +95,15 @@ struct ChatView: View {
     private func putBack(_ old: Draft?) {
         guard let old else { return }
         draft = [old.text, draft].filter { !$0.isEmpty }.joined(separator: " ")
-        guard !old.pictures.isEmpty else { return }
+        putBack(old.pictures)
+    }
+
+    private func putBack(_ old: [Data]) {
+        guard !old.isEmpty else { return }
         isRestoringPictures = true
         Task {
             var returned: [Picture] = []
-            for data in old.pictures {
+            for data in old {
                 if let picture = await Picture.make(from: data) { returned.append(picture) }
             }
             pictures = returned + pictures
@@ -109,9 +114,9 @@ struct ChatView: View {
     /// VoiceOver says when an answer is ready, as it is otherwise not noticed.
     private func readAloud() {
         guard chat.phase == .idle, let answer = chat.messages.last, answer.role == .assistant,
-            answer.id != readAnswer || !answer.pendingApprovals.isEmpty
+            answer.parts != readAnswer
         else { return }
-        readAnswer = answer.id
+        readAnswer = answer.parts
         let question = answer.pendingApprovals.isEmpty ? "" : "Sparky spørger, om det er i orden."
         let words = answer.text.replacingOccurrences(of: "**", with: "")
         let text = [words, question].filter { !$0.isEmpty }.joined(separator: " ")

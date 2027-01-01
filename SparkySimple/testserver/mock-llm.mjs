@@ -13,6 +13,11 @@ const textOf = (content) =>
     ? content
     : (content ?? []).map((part) => part.text ?? '').join(' ');
 
+const slow = {
+  text: Array.from({ length: 80 }, (_, i) => `ord${i + 1}`).join(' '),
+  delay: 250,
+};
+
 function answer(messages) {
   // The server first asks which topics a message is about, to pick its tools.
   if (textOf(messages[0]?.content).includes('Available domains:'))
@@ -34,6 +39,9 @@ function answer(messages) {
   // Logs something and then breaks off.
   if (asked.includes('vand') && asked.includes('knæk') && afterTool)
     return { status: 401 };
+  // Logs something and then takes its time to say so.
+  if (asked.includes('vand') && asked.includes('langsomt') && afterTool)
+    return slow;
   if (asked.includes('vand')) {
     return afterTool
       ? { text: 'Så er der skrevet 500 ml vand ind. Godt husket!' }
@@ -93,12 +101,7 @@ function answer(messages) {
       },
     };
   }
-  if (asked.includes('langsomt')) {
-    return {
-      text: Array.from({ length: 80 }, (_, i) => `ord${i + 1}`).join(' '),
-      delay: 250,
-    };
-  }
+  if (asked.includes('langsomt')) return slow;
   if (asked.includes('fejl')) return { status: 401 };
   return {
     text: 'Det er helt okay, at dagen ikke blev som planlagt. Et lille skridt er nok.\n\n- Drik et glas vand\n- Gå en kort tur, hvis du har lyst\n\nHvad har du mest brug for lige nu?',

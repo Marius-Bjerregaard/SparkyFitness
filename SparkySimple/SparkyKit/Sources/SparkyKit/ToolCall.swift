@@ -46,11 +46,16 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
         let match = Self.subjects.first { name.contains($0.0) }
         subject = name.hasPrefix("mcp_") ? "en anden tjeneste" : match?.place ?? "dine data"
 
+        // A tool that only reads, whatever it is asked for.
+        let isReader =
+            Self.reads(name.replacingOccurrences(of: "sparky_", with: ""))
+            && !verb.hasPrefix("recalculate")
+
         if name == "sparky_ask_user" {
             kind = .question(options: (input?["options"]?.array ?? []).compactMap(\.string))
         } else if let title = Self.title(verb: verb, thing: match?.name) {
             kind = .change(title: title)
-        } else if Self.reads(verb) {
+        } else if Self.reads(verb) || isReader {
             kind = .lookup
         } else if part.json["output"]?.string?.hasPrefix("✅") == true {
             kind = .change(title: "\(match?.name ?? "Det") er gemt")
@@ -104,7 +109,9 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
     private static func reads(_ verb: String) -> Bool {
         [
             "get", "list", "search", "lookup", "look_up", "find", "check", "detect", "analyze",
-            "compare", "view", "show", "read", "fetch", "summarize", "suggest",
+            "compare", "view", "show", "read", "fetch", "summarize", "suggest", "review",
+            "estimate", "scan", "generate", "daily_checkin_wizard", "recommend", "propose",
+            "preview", "inspect", "query", "execute_read_only", "enable_tools",
         ].contains(where: verb.hasPrefix)
     }
 

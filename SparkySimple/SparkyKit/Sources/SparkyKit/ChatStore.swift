@@ -61,7 +61,7 @@ public final class ChatStore {
     /// Counts turns, to see whether one started while something loaded.
     private var startedTurns = 0
     private var needsReload = false
-    /// Failed turns this phone saw all of, and which logged nothing.
+    /// Failed and stopped turns this phone saw all of, and which logged nothing.
     private var harmless: Set<String> = []
     private var turn: Turn?
     private var work: Task<Void, Never>?
@@ -92,6 +92,10 @@ public final class ChatStore {
     /// back.
     public var canTakeBack: Bool {
         (phase == .idle || phase == .interrupted) && memory.unsent != nil
+    }
+    /// Pictures of a message that came back before the app was closed.
+    public var returnedPictures: [Data] {
+        memory.givenBack.map { Self.draft(of: $0.message).pictures } ?? []
     }
     /// Waiting for an answer that does not come, with nothing to take back.
     public var canGiveUpWaiting: Bool { phase == .interrupted && memory.unsent == nil }
@@ -127,7 +131,9 @@ public final class ChatStore {
             needsReload = false
             problem = nil
             next = nil
+            let hasArrived = settleDoubts(loaded)
             if !showUnsent(loaded) { continueUnfinishedTurn(in: loaded) }
+            if hasArrived, phase == .idle { problem = Self.arrivedAfterAll }
             return true
         } catch {
             guard phase == .idle, startedTurns == turnsBefore, !(error is CancellationError)
@@ -168,6 +174,16 @@ public final class ChatStore {
             result.insert(message, at: prompt + 1)
         }
         return result
+    }
+
+    /// Ends the doubt about messages that now show in the conversation. Returns
+    /// whether the person has the text of one of them and could send it again.
+    private func settleDoubts(_ loaded: [ChatMessage]) -> Bool {
+        let ended = Set(loaded.filter { $0.turnState != nil }.compactMap(\.turnID))
+        let arrived = memory.doubtful.filter(ended.contains)
+        guard !arrived.isEmpty else { return false }
+        memory.doubtful.removeAll(where: arrived.contains)
+        return memory.unsent != nil || memory.givenBack.map { arrived.contains($0.turnID) } == true
     }
 
     /// Shows a message that was on its way when the app closed.
@@ -250,6 +266,7 @@ public final class ChatStore {
             parts = unsent.message.dated() + parts
             giveUp(unsent)
         }
+        memory.givenBack = nil
         messages.append(ChatMessage(role: .user, parts: parts, createdAt: .now))
         startTurn(conversation: conversationID)
         return true
@@ -270,7 +287,8 @@ public final class ChatStore {
             "approval", ["id": .string(approvalID), "approved": .bool(allow)])
         guard messages[index].pendingApprovals.isEmpty else { return }
         startTurn(
-            conversation: messages[...index].reversed().lazy.compactMap(\.conversationID).first
+            conversation: messages[index].conversationID
+                ?? messages[..<index].last { $0.role == .user }?.conversationID
                 ?? conversationID,
             upTo: index)
     }
@@ -309,6 +327,7 @@ public final class ChatStore {
         if canTakeBack, let unsent = memory.unsent {
             draft = Self.draft(of: unsent.message)
             giveUp(unsent)
+            memory.givenBack = unsent
             work?.cancel()
             turn = nil
             phase = .idle
@@ -337,7 +356,8 @@ public final class ChatStore {
     /// Forgets what this phone keeps, when the person logs out.
     public func forget() {
         work?.cancel()
-        memory.erase()
+        stopping?.cancel()
+        memory.close()
     }
 
     /// Stops the answer. A message the server has not confirmed comes back, so
@@ -346,41 +366,50 @@ public final class ChatStore {
     public func stop() -> Draft? {
         guard let turn, phase != .idle else { return nil }
         work?.cancel()
+        // Something can have happened that did not show here.
+        var isUnsure = phase == .interrupted || turn.post?.upTo != nil
         var draft: Draft?
         if let unsent = memory.unsent, unsent.turnID == turn.id {
+            isUnsure = true
             draft = Self.draft(of: unsent.message)
             giveUp(unsent)
+            memory.givenBack = unsent
         } else {
-            let message = messages.last
+            let hasAnswer = messages.last?.role == .assistant
             if !keepChanges(of: turn), turn.before.last?.role == .user,
                 let prompt = messages.firstIndex(where: { $0.id == turn.before.last?.id })
             {
                 messages[prompt].metadata = messages[prompt].metadata
                     .merging(["turnState": "cancelled"])
+                if !isUnsure { harmless.insert(turn.id) }
             }
-            if message != nil { messages[messages.count - 1].settleOpenCalls() }
+            if hasAnswer { messages[messages.count - 1].settleOpenCalls() }
         }
         self.turn = nil
         phase = .idle
         problem = nil
         next = nil
-        // Until the server says it stopped, the message may be logged.
         if !memory.doubtful.contains(turn.id) { memory.doubtful.append(turn.id) }
-        let isGivenBack = draft != nil
-        stopping = Task {
-            defer { finishedTurns += 1 }
-            guard (try? await api.stopTurn(turn.id)) != nil,
-                let state = try? await api.state(ofTurn: turn.id)
-            else { return }
-            if state != .received {
-                memory.doubtful.removeAll { $0 == turn.id }
-            } else if phase == .idle {
-                // It was done already, so show what came of it.
-                memory.doubtful.removeAll { $0 == turn.id }
-                if await load(), isGivenBack { problem = Self.arrivedAfterAll }
-            }
-        }
+        stopping = Task { await settleStop(of: turn, isUnsure: isUnsure) }
         return draft
+    }
+
+    /// Once stopped, a turn cannot start any more, so the conversation on the
+    /// server shows whether it ever did.
+    private func settleStop(of turn: Turn, isUnsure: Bool) async {
+        defer { finishedTurns += 1 }
+        guard (try? await api.stopTurn(turn.id)) != nil, !Task.isCancelled else { return }
+        guard isUnsure || needsReload || !isLoaded else {
+            return memory.doubtful.removeAll { $0 == turn.id }
+        }
+        // With a new message under way, `prepare` looks instead.
+        guard phase == .idle, await load() else { return }
+        memory.doubtful.removeAll { $0 == turn.id }
+        if isUnsure, problem == nil, phase == .idle,
+            messages.contains(where: { $0.turnID == turn.id }) || turn.post?.upTo != nil
+        {
+            problem = Self.maybeDone
+        }
     }
 
     public func clear() async {
@@ -416,7 +445,7 @@ public final class ChatStore {
     static func outgoing(
         _ messages: [ChatMessage], harmless: Set<String> = []
     ) -> [JSONValue] {
-        var recent = Array(withoutStopped(messages).suffix(sentMessages))
+        var recent = Array(withoutStopped(messages, harmless).suffix(sentMessages))
         if let last = recent.indices.last, recent[last].role == .user {
             recent[last].parts = recent[last].dated()
         }
@@ -447,22 +476,17 @@ public final class ChatStore {
 
     /// What was stopped before it logged anything is not part of the
     /// conversation the AI sees.
-    private static func withoutStopped(_ messages: [ChatMessage]) -> [ChatMessage] {
-        var result: [ChatMessage] = []
-        var stopped = false
-        for message in messages {
+    private static func withoutStopped(
+        _ messages: [ChatMessage], _ harmless: Set<String>
+    ) -> [ChatMessage] {
+        var isLeftOut = false
+        return messages.filter { message in
+            if message.isCoachMessage { return true }
             if message.role == .user {
-                stopped = message.isStopped
-                if stopped, message.id != messages.last?.id {
-                    let answer = messages.drop { $0.id != message.id }.dropFirst().first
-                    if answer?.role == .assistant, answer?.changes.isEmpty == false {
-                        stopped = false
-                    }
-                }
+                isLeftOut = message.isStopped && message.turnID.map(harmless.contains) == true
             }
-            if !stopped || message.isCoachMessage { result.append(message) }
+            return !isLeftOut
         }
-        return result
     }
 
     // MARK: Following an answer
@@ -547,20 +571,17 @@ public final class ChatStore {
         }
         await stopping?.value
         var hasArrived = false
-        for id in memory.doubtful {
-            switch try await api.state(ofTurn: id) {
-            case .received: hasArrived = true
-            case .stopped: break
-            // Stopped, it cannot arrive later either.
-            case .unknown: try await api.stopTurn(id)
-            }
+        if !memory.doubtful.isEmpty {
+            for id in memory.doubtful { try await api.stopTurn(id) }
+            let known = Set(try await api.history().compactMap(\.turnID))
             try Task.checkCancellation()
-            memory.doubtful.removeAll { $0 == id }
+            hasArrived = memory.doubtful.contains(where: known.contains)
+            if !hasArrived { memory.doubtful = [] }
         }
         if hasArrived {
             end(turn)
+            // Showing them ends the doubt. Until that works, nothing is sent.
             await load()
-            problem = Self.arrivedAfterAll
             return nil
         }
         try Task.checkCancellation()
@@ -729,7 +750,9 @@ public final class ChatStore {
 
     private static let unknownResult = "Unknown if this was saved. Look before logging it again."
     private static let arrivedAfterAll =
-        "Din forrige besked nåede frem alligevel. Se den her i samtalen, og ret så den nye, hvis den siger det samme."
+        "Din forrige besked nåede frem alligevel. Se den her i samtalen og i dagens tal, og ret så den nye, hvis den siger det samme."
+    private static let maybeDone =
+        "Jeg kan have nået at gøre det, før du stoppede mig. Se dagens tal."
     private static let lostAnswer =
         "(The answer to this was lost. It may already be saved. Do not log it again unless asked.)"
     private static let lookFirst = "Se dagens tal, før du skriver det igen."

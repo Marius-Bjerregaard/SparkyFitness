@@ -181,7 +181,8 @@ import Testing
     @Test(arguments: [
         ("Your credit balance is too low to access the API.", "ikke flere penge"),
         ("invalid x-api-key", "godtager ikke nøglen"),
-        ("Rate limit reached for model", "for travlt"),
+        ("Rate limit reached for model. Visit /settings/billing to upgrade.", "for travlt"),
+        ("You exceeded your current quota, please check your plan and billing details.", "grænsen er nået"),
         ("The AI service could not complete the request.", "svarede ikke rigtigt"),
         ("Model requires a privacy setting.", "Model requires a privacy setting."),
     ])
@@ -240,6 +241,8 @@ import Testing
         #expect(kind("mcp_hue_turn_on", [:]) == .other)
         #expect(kind(food, ["action": "search_food"]) == .lookup)
         #expect(kind("sparky_get_daily_summary", [:]) == .lookup)
+        #expect(kind("sparky_enable_tools", ["categories": ["food"]]) == .lookup)
+        #expect(kind("sparky_get_exercise_stats", ["action": "stats_summary"]) == .lookup)
     }
 
     @Test @MainActor func tellsTheAIWhenAnAnswerWasLost() {
@@ -269,10 +272,15 @@ import Testing
 
     @Test @MainActor func leavesOutWhatWasStopped() {
         let stopped = ChatMessage(
-            role: .user, parts: [.text("2 burgere")], metadata: ["turnState": "cancelled"])
+            role: .user, parts: [.text("2 burgere")],
+            metadata: ["turnState": "cancelled", "turnId": "a"])
         let half = ChatMessage(role: .assistant, parts: [.text("Jeg skr")])
         let new = ChatMessage(role: .user, parts: [.text("1 burger")])
-        #expect(ChatStore.outgoing([stopped, half, new]).count == 1)
+        #expect(ChatStore.outgoing([stopped, half, new], harmless: ["a"]).count == 1)
+        // Nobody knows what this one did, so the AI is told.
+        let sent = ChatStore.outgoing([stopped, new])
+        #expect(sent.count == 2)
+        #expect(sent.first?["parts"]?.array?.count == 2)
     }
 }
 

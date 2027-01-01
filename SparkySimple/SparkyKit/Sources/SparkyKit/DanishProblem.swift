@@ -8,16 +8,23 @@ enum DanishProblem {
         func says(_ words: String...) -> Bool {
             words.contains { text.range(of: $0, options: .caseInsensitive) != nil }
         }
-        if says("credit balance", "insufficient_quota", "billing", "exceeded your current quota") {
+        if says("credit balance", "insufficient_quota") {
             return
                 "Sparky kunne ikke svare, for der er ikke flere penge på kontoen hos din AI-tjeneste."
+        }
+        if says(
+            "rate limit", "rate_limit", "too many requests", "overloaded", "high demand",
+            "retry in", "try again in", "free_tier")
+        {
+            return "Sparky kunne ikke svare, for din AI-tjeneste har for travlt. Vent lidt, og prøv igen."
+        }
+        if says("quota", "billing") {
+            return
+                "Sparky kunne ikke svare, for din AI-tjeneste siger, at grænsen er nået. Vent lidt, eller se på din konto der."
         }
         if says("api key", "api-key", "unauthorized", "authentication") {
             return
                 "Sparky kunne ikke svare, for din AI-tjeneste godtager ikke nøglen. Ret den på hjemmesiden under Indstillinger."
-        }
-        if says("rate limit", "too many requests", "overloaded", "high demand", "quota") {
-            return "Sparky kunne ikke svare, for din AI-tjeneste har for travlt. Vent lidt, og prøv igen."
         }
         if says("timed out", "timeout", "took too long") {
             return "Det tog for lang tid at svare. Prøv igen."

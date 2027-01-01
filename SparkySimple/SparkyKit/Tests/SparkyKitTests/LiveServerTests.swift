@@ -294,6 +294,33 @@ struct LiveServerTests {
         #expect(try await water() == 500)
     }
 
+    @Test func stoppingInTheMiddleTellsWhatMayBeSaved() async throws {
+        let (store, water) = try await flakyStore(delays: [.seconds(20)])
+        try await connection("lost")
+        store.send("Jeg har drukket vand, langsomt")
+        try await Task.sleep(for: .seconds(2))
+        #expect(try await water() == 500)
+        #expect(store.stop() != nil)
+        try await Task.sleep(for: .seconds(1))
+        #expect(store.problem?.contains("nåede frem") == true)
+        #expect(store.messages.first?.isStopped == true)
+    }
+
+    @Test func sendingAgainAtOnceIsHeldBack() async throws {
+        let (store, water) = try await flakyStore(delays: [.seconds(20)])
+        try await connection("lost")
+        store.send("Jeg har drukket vand")
+        try await Task.sleep(for: .seconds(2))
+        let draft = try #require(store.stop())
+        try await connection("ok")
+        store.send(draft.text)
+        await store.settle()
+        try await Task.sleep(for: .seconds(1))
+        #expect(store.problem?.contains("nåede frem") == true)
+        #expect(store.canTakeBack)
+        #expect(try await water() == 500)
+    }
+
     @Test func stoppingWithoutAConnectionNeverLogsTwice() async throws {
         let (store, water) = try await flakyStore(delays: [.seconds(20)])
         store.send("Jeg har drukket vand")
@@ -337,8 +364,11 @@ struct LiveServerTests {
         #expect(store.phase == .interrupted)
         #expect(!store.canTakeBack)
         #expect(store.canGiveUpWaiting)
-        #expect(store.stop() == nil)
         try await connection("ok")
+        #expect(store.stop() == nil)
+        try await Task.sleep(for: .seconds(1))
+        // Nobody saw what the rest of the answer did.
+        #expect(store.problem?.contains("Se dagens tal") == true)
         #expect(store.send("Hej"))
         await store.settle()
         #expect(store.problem == nil)
@@ -348,13 +378,20 @@ struct LiveServerTests {
     @Test func givesAMessageBackWithItsPictures() async throws {
         let account = Account(server: URL(string: "http://127.0.0.1:1")!, token: "x")
         let picture = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        let file = file()
         let store = ChatStore(
-            api: SparkyAPI(account: account), conversationID: "x", retryDelays: [.seconds(5)])
+            api: SparkyAPI(account: account), conversationID: "x", file: file,
+            retryDelays: [.seconds(5)])
         store.send("Min frokost", pictures: [picture])
         try await Task.sleep(for: .milliseconds(300))
         #expect(store.stop() == Draft(text: "Min frokost", pictures: [picture]))
         #expect(store.messages.isEmpty)
         #expect(!store.canTakeBack)
+        // The pictures are there when the app is opened again.
+        let later = ChatStore(api: SparkyAPI(account: account), conversationID: "x", file: file)
+        #expect(later.returnedPictures == [picture])
+        later.forget()
+        #expect(!FileManager.default.fileExists(atPath: file.path()))
     }
 
     @Test func neverSendsAStoppedMessageAgain() async throws {

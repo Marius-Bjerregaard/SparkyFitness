@@ -16,11 +16,12 @@ struct ChatMemory {
         var unsent: Entry?
         var broken: [Entry] = []
         var doubtful: [String]?
+        var givenBack: Entry?
     }
 
     private static let mostBroken = 5
 
-    private let file: URL?
+    private var file: URL?
     private var content: Content
 
     /// Without a file nothing outlives the app.
@@ -52,6 +53,16 @@ struct ChatMemory {
         }
     }
 
+    /// The message last put back in the field, until something is sent.
+    var givenBack: Entry? {
+        get { content.givenBack }
+        set {
+            guard newValue != nil || content.givenBack != nil else { return }
+            content.givenBack = newValue
+            save()
+        }
+    }
+
     mutating func drop(turnID: String) {
         guard content.broken.contains(where: { $0.turnID == turnID }) else { return }
         content.broken.removeAll { $0.turnID == turnID }
@@ -69,7 +80,14 @@ struct ChatMemory {
         content.unsent = nil
         content.broken = []
         content.doubtful = nil
+        content.givenBack = nil
         if let file { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// Erases everything and writes nothing more.
+    mutating func close() {
+        erase()
+        file = nil
     }
 
     private func save() {

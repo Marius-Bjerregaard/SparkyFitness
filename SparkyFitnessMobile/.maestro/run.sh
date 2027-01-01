@@ -31,6 +31,14 @@ again() {
   xcrun simctl install booted "$APP"
 }
 
+# A simulator that has just started is busy for minutes, and loses taps.
+for _ in $(seq 16); do
+  load="$(sysctl -n vm.loadavg | awk '{ print int($2) }')"
+  echo "load: $load"
+  [ "$load" -lt 8 ] && break
+  sleep 30
+done
+
 for flow in "$here"/[0-9]*.yaml; do
   name="$(basename "$flow" .yaml)"
   echo "== $name"

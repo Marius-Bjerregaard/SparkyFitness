@@ -6,9 +6,19 @@ appId: ${APP_ID}
     visible:
       id: onboarding-server-url
     timeout: 90000
-- tapOn:
-    id: onboarding-server-url
-- inputText: ${SERVER_URL}
+# A busy machine can lose a tap, and the text with it, so both are checked.
+- waitForAnimationToEnd:
+    timeout: 10000
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn:
+          id: onboarding-server-url
+      - eraseText: 60
+      - inputText: ${SERVER_URL}
+      - assertVisible:
+          id: onboarding-server-url
+          text: ${SERVER_URL}
 - takeScreenshot: 01-login-server
 # Return puts the keyboard away.
 - pressKey: Enter
@@ -27,9 +37,16 @@ appId: ${APP_ID}
           visible:
             id: onboarding-email
           timeout: 45000
-- tapOn:
-    id: onboarding-email
-- inputText: ${EMAIL}
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn:
+          id: onboarding-email
+      - eraseText: 60
+      - inputText: ${EMAIL}
+      - assertVisible:
+          id: onboarding-email
+          text: ${EMAIL}
 - pressKey: Enter
 - tapOn:
     id: onboarding-password

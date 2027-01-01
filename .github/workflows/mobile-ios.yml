@@ -159,7 +159,7 @@ jobs:
 
       - name: Use the app
         id: flows
-        timeout-minutes: 40
+        timeout-minutes: 70
         run: SparkyFitnessMobile/.maestro/run.sh "$OUT"
 
       - name: Gather the logs

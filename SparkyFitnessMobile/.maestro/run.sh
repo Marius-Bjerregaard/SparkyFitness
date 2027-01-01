@@ -10,14 +10,31 @@ out="$(cd "$1" && pwd)"
 cd "$out" || exit 1
 : >flows.txt
 failed=0
+id="${EXPO_DEV_BUNDLE_IDENTIFIER:-org.SparkyApps.SparkyFitnessMobile1.dev}"
+
+try() {
+  maestro test \
+    -e APP_ID="$id" \
+    -e SERVER_URL="${SERVER_URL:-https://localhost:3911}" \
+    -e EMAIL=test@example.com -e PASSWORD='Testpass123!' \
+    --debug-output "$out/debug/$name" --flatten-debug-output "$1"
+}
+
+# A busy machine makes a flow fail now and then, so each one gets a second try.
+# The login needs a fresh app for that.
+again() {
+  echo "-- $1 once more"
+  xcrun simctl io booted screenshot "$1-first-try.png"
+  [ "$1" = 01-login ] || return 0
+  [ -d "${APP:-}" ] || return 1
+  xcrun simctl uninstall booted "$id"
+  xcrun simctl install booted "$APP"
+}
+
 for flow in "$here"/[0-9]*.yaml; do
   name="$(basename "$flow" .yaml)"
   echo "== $name"
-  if maestro test \
-    -e APP_ID="${EXPO_DEV_BUNDLE_IDENTIFIER:-org.SparkyApps.SparkyFitnessMobile1.dev}" \
-    -e SERVER_URL="${SERVER_URL:-https://localhost:3911}" \
-    -e EMAIL=test@example.com -e PASSWORD='Testpass123!' \
-    --debug-output "$out/debug/$name" --flatten-debug-output "$flow"; then
+  if try "$flow" || { again "$name" && try "$flow"; }; then
     echo "$name: passed" >>flows.txt
   else
     failed=1

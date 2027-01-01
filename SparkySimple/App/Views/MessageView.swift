@@ -5,13 +5,14 @@ struct MessageView: View, Equatable {
     let message: ChatMessage
     let isLatest: Bool
     let canAnswer: Bool
+    let isUnclear: Bool
     let onAnswer: (_ callID: String, _ allow: Bool) -> Void
     let onChoose: (String) -> Void
 
     /// While an answer arrives, only the message that changes is drawn again.
     nonisolated static func == (one: MessageView, other: MessageView) -> Bool {
         one.message == other.message && one.isLatest == other.isLatest
-            && one.canAnswer == other.canAnswer
+            && one.canAnswer == other.canAnswer && one.isUnclear == other.isUnclear
     }
 
     var body: some View {
@@ -35,6 +36,9 @@ struct MessageView: View, Equatable {
             }
             if message.isStopped {
                 Text("Stoppet").font(.caption).foregroundStyle(.secondary)
+            } else if isUnclear {
+                Text("Svaret gik i stå. Måske gemt. Se dagens tal.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(.leading, 48)

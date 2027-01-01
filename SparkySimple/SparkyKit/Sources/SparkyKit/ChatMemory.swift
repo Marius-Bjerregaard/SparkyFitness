@@ -9,6 +9,8 @@ struct ChatMemory {
         var message: ChatMessage
         /// It was posted, so the server may have it without having said so.
         var posted: Bool?
+        /// The answer was seen to its end.
+        var isWhole: Bool?
     }
 
     private struct Content: Codable {
@@ -80,9 +82,10 @@ struct ChatMemory {
         save()
     }
 
-    mutating func keep(_ message: ChatMessage, turnID: String) {
+    mutating func keep(_ message: ChatMessage, turnID: String, isWhole: Bool = false) {
         content.broken.removeAll { $0.turnID == turnID }
-        content.broken = (content.broken + [Entry(turnID: turnID, message: message)])
+        content.broken = (content.broken
+            + [Entry(turnID: turnID, message: message, isWhole: isWhole)])
             .suffix(Self.mostBroken)
         save()
     }

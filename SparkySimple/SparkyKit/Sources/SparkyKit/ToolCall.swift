@@ -28,6 +28,11 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
 
     static let unknownResult = "Unknown if this was saved. Look before logging it again."
 
+    /// The second is the server's `INTERRUPTED_TOOL_WARNING`.
+    private static func isUnknown(_ error: String) -> Bool {
+        error == unknownResult || error.hasPrefix("Stopped before a result came back")
+    }
+
     private static let subjects: [(String, name: String, place: String)] = [
         ("food", "Mad", "din maddagbog"),
         ("meal", "Måltid", "dine måltider"),
@@ -75,12 +80,16 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
         switch part.state {
         case "approval-requested": status = .waiting
         case "output-denied": status = .denied
-        case "output-error" where part.json["errorText"]?.string == Self.unknownResult:
+        case "output-error" where Self.isUnknown(part.json["errorText"]?.string ?? ""):
             status = .unknown
         case "output-error": status = .failed(part.json["errorText"]?.string ?? "")
         case "output-available":
             let output = part.json["output"]?.string ?? ""
-            status = Self.savedNothing(output) ? .failed(output) : .done
+            if output.hasPrefix("⚠️ Partial success") {
+                status = .unknown
+            } else {
+                status = Self.savedNothing(output) ? .failed(output) : .done
+            }
         case "approval-responded" where part.json["approval"]?["approved"]?.bool == false:
             status = .denied
         default: status = .running

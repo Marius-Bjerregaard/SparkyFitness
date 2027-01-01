@@ -221,6 +221,18 @@ import Testing
         }
     }
 
+    @Test func seesWhenNobodyKnowsWhatWasSaved() {
+        #expect(call("⚠️ Partial success: goals set successfully, but …") == .unknown)
+        let stopped = ToolCall(
+            MessagePart([
+                "type": "tool-sparky_manage_food", "toolCallId": "1", "state": "output-error",
+                "input": ["action": "log_food"],
+                "errorText":
+                    "Stopped before a result came back. It may have run; check before trying again.",
+            ]))
+        #expect(stopped?.status == .unknown)
+    }
+
     private func kind(_ name: String, _ input: JSONValue, _ output: String = "ok") -> ToolCall.Kind? {
         ToolCall(
             MessagePart([

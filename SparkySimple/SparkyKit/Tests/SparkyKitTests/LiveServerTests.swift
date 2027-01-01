@@ -644,6 +644,32 @@ struct LiveServerTests {
         try await connection("ok")
     }
 
+    @Test func aLostStopAfterACardDoesNotLockTheChat() async throws {
+        let (store, _) = try await flakyStore(delays: [.seconds(20)])
+        store.send("Sæt mit proteinmål til 120 g")
+        await store.settle()
+        let message = try #require(store.messages.last)
+        let call = try #require(message.pendingApprovals.first?.toolCallID)
+        try await connection("lost")
+        store.answer(call, in: message.id, allow: true)
+        try await Task.sleep(for: .seconds(2))
+        try await connection("down")
+        store.stop()
+        #expect(store.problem?.contains("Se dagens tal") == true)
+        try await Task.sleep(for: .milliseconds(500))
+        try await connection("ok")
+        store.send("Hej")
+        await store.settle()
+        // At most held back once.
+        if store.canRetry {
+            store.retry()
+            await store.settle()
+        }
+        #expect(store.problem == nil)
+        #expect(!store.canTakeBack)
+        #expect(store.messages.last?.text.isEmpty == false)
+    }
+
     @Test(.timeLimit(.minutes(1))) func aRequestCancelledBeforeItBeganEnds() async throws {
         let request = try SparkyAPI.request("GET", "/api/health", server: Self.flaky)
         let task = Task {

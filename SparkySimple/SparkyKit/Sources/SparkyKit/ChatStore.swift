@@ -117,6 +117,14 @@ public final class ChatStore {
         while let work, phase != .idle, phase != .interrupted { await work.value }
     }
 
+    /// The answer to this broke off today, and not all it did shows here.
+    public func isUnclear(_ message: ChatMessage) -> Bool {
+        guard message.role == .user, message.turnState == "failed", let id = message.turnID,
+            !harmless.contains(id), message.createdAt.map(Calendar.current.isDateInToday) == true
+        else { return false }
+        return memory.broken.last { $0.turnID == id }?.isWhole != true
+    }
+
     // MARK: Loading
 
     /// Returns whether the conversation is now as the server has it.
@@ -126,7 +134,7 @@ public final class ChatStore {
         let turnsBefore = startedTurns
         do {
             async let service = api.activeServiceID()
-            let (loaded, all) = try await fetch()
+            let (loaded, others) = try await fetch()
             let hasService = try await service != nil
             // A message can have been sent while this was loading.
             guard phase == .idle, startedTurns == turnsBefore else {
@@ -134,7 +142,7 @@ public final class ChatStore {
                 return false
             }
             needsAIService = !hasService
-            messages = all
+            messages = merged(loaded, others)
             isLoaded = true
             needsReload = false
             problem = nil
@@ -160,14 +168,16 @@ public final class ChatStore {
     }
 
     /// The conversation on the server, alone and with what belongs around it.
-    private func fetch() async throws -> (loaded: [ChatMessage], all: [ChatMessage]) {
+    private func fetch() async throws -> (loaded: [ChatMessage], others: [ChatMessage]) {
         async let main = api.history()
         async let coaches = coachMessages()
-        let loaded = try await main
-        let all = (Self.withoutRetried(withBroken(loaded)) + (await coaches)).sorted {
+        return (try await main, await coaches)
+    }
+
+    private func merged(_ loaded: [ChatMessage], _ others: [ChatMessage]) -> [ChatMessage] {
+        (Self.withoutRetried(withBroken(loaded)) + others).sorted {
             ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast)
         }
-        return (loaded, all)
     }
 
     /// Puts back the answers that broke off after they had logged something.
@@ -191,16 +201,18 @@ public final class ChatStore {
     /// keeps what the person should know before writing one of them again.
     private func settleDoubts(_ loaded: [ChatMessage]) {
         let arrived = loaded.filter { message in
-            message.turnState != nil && message.turnID.map(memory.doubtful.contains) == true
+            (message.turnState != nil || message.role == .assistant)
+                && message.turnID.map(memory.doubtful.contains) == true
         }
-        guard !arrived.isEmpty else { return }
         let ids = Set(arrived.compactMap(\.turnID))
         memory.doubtful.removeAll(where: ids.contains)
+        guard arrived.contains(where: { $0.role == .user }) else { return }
         if memory.unsent != nil || memory.givenBack != nil {
             memory.warning = Self.arrivedAfterAll
         } else if memory.warning == nil,
             arrived.contains(where: {
-                $0.turnState != "complete" && $0.turnID.map(saved.contains) != true
+                $0.role == .user && $0.turnState != "complete"
+                    && $0.turnID.map(saved.contains) != true
             })
         {
             // Only a whole answer shows all it did.
@@ -263,7 +275,7 @@ public final class ChatStore {
         } else if last.role == .user, last.turnState == "failed" {
             let text = DanishProblem.answer(last.metadata["turnError"]?.string)
             if let kept = memory.broken.last(where: { $0.turnID == last.turnID }) {
-                explain(brokenOff: kept.message)
+                explain(brokenOff: kept.message, isWhole: kept.isWhole == true)
             } else if let id = last.turnID, harmless.contains(id) {
                 problem = text
                 next = .turn(id: nil)
@@ -418,6 +430,11 @@ public final class ChatStore {
         problem = nil
         next = nil
         if !memory.doubtful.contains(turn.id) { memory.doubtful.append(turn.id) }
+        // The server's list does not show how an answer after a card ended.
+        if turn.before.last?.role == .assistant {
+            memory.warning = Self.maybeDone
+            problem = Self.maybeDone
+        }
         stopping = Task { await settleStop(of: turn, shown: shown) }
         return draft
     }
@@ -427,7 +444,10 @@ public final class ChatStore {
     /// `shown` is what the person saw it do before they stopped it.
     private func settleStop(of turn: Turn, shown: [ToolCall]) async {
         defer { finishedTurns += 1 }
-        guard (try? await api.stopTurn(turn.id)) != nil, !Task.isCancelled else { return }
+        guard (try? await api.stopTurn(turn.id)) != nil, !Task.isCancelled else {
+            draining?.cancel()
+            return
+        }
         if let draining {
             let limit = Task {
                 try? await Task.sleep(for: .seconds(3))
@@ -438,11 +458,17 @@ public final class ChatStore {
         }
         let seen = drained?.turnID == turn.id ? drained : nil
         var isDone = false
+        let isCard = turn.before.last?.role == .assistant
         if let seen, seen.isWhole {
             let changes = seen.message.changes
             if changes.isEmpty {
                 harmless.insert(turn.id)
+                memory.drop(turnID: turn.id)
                 memory.doubtful.removeAll { $0 == turn.id }
+                if isCard, phase == .idle {
+                    memory.warning = nil
+                    problem = nil
+                }
                 if phase == .idle, needsReload || !isLoaded { await load() }
                 return
             }
@@ -456,18 +482,26 @@ public final class ChatStore {
         if let message = seen?.message, !message.changes.isEmpty,
             !turn.before.contains(where: { $0.id == message.id })
         {
-            memory.keep(message, turnID: turn.id)
+            memory.keep(message, turnID: turn.id, isWhole: seen?.isWhole == true)
         }
         // With a new message under way, `prepare` looks instead.
         guard phase == .idle else {
             needsReload = true
             return
         }
+        if isCard, isDone { memory.warning = nil }
         guard await load() else { return }
         memory.doubtful.removeAll { $0 == turn.id }
+        if isCard, messages.contains(where: { $0.role == .assistant && $0.turnID == turn.id }) {
+            if phase == .idle, problem == Self.maybeDone {
+                memory.warning = nil
+                problem = nil
+            }
+            return
+        }
         let prompt = messages.last { $0.role == .user && $0.turnID == turn.id }
         if !isDone, problem == nil, phase == .idle,
-            prompt.map({ $0.turnState != "complete" }) ?? (turn.post?.upTo != nil)
+            prompt.map({ $0.turnState != "complete" }) ?? isCard
         {
             memory.warning = Self.maybeDone
             problem = Self.maybeDone
@@ -630,9 +664,9 @@ public final class ChatStore {
         }
         // The AI has to know what was said before.
         if !isLoaded, let message = turn.before.last {
-            let (loaded, all) = try await fetch()
+            let (loaded, others) = try await fetch()
             try Task.checkCancellation()
-            turn.before = all + [message]
+            turn.before = merged(loaded, others) + [message]
             self.turn = turn
             messages = turn.before
             isLoaded = true
@@ -720,6 +754,9 @@ public final class ChatStore {
         } catch let error as URLError {
             if error.code == .cancelled || Task.isCancelled { throw CancellationError() }
         }
+        if let reducer, self.turn?.id != turn.id {
+            drained = (turn.id, reducer.message, reducer.outcome != .running)
+        }
         try Task.checkCancellation()
         switch reducer?.outcome {
         case .finished: return .done
@@ -758,12 +795,13 @@ public final class ChatStore {
     /// The answer broke off. Asking again is only safe when nothing was logged.
     private func fail(_ turn: Turn, _ text: String, isWatched: Bool) {
         guard self.turn?.id == turn.id else { return }
-        if keepChanges(of: turn), let message = messages.last {
-            explain(brokenOff: message)
+        if keepChanges(of: turn, isWhole: isWatched), let message = messages.last {
+            explain(brokenOff: message, isWhole: isWatched)
         } else {
-            messages = turn.before
-            if messages.last(where: { !$0.isCoachMessage })?.role != .user {
-                // After an approval. The server keeps what came of it.
+            let isCard = turn.before.last { !$0.isCoachMessage }?.role != .user
+            if !isCard { messages = turn.before }
+            if isCard {
+                // The server keeps what came of it.
                 problem = isWatched ? text : text + " " + Self.lookFirst
                 next = nil
             } else if isWatched {
@@ -785,21 +823,23 @@ public final class ChatStore {
             next = .turn(id: turn.id)
         } else {
             next = .load
+            // It may still log something, so the server is asked before more is sent.
+            if !memory.doubtful.contains(turn.id) { memory.doubtful.append(turn.id) }
         }
         end(turn)
         report(error)
     }
 
-    private func explain(brokenOff message: ChatMessage) {
+    private func explain(brokenOff message: ChatMessage, isWhole: Bool) {
         let isSaved = message.changes.map(\.isSaved)
-        if isSaved.contains(true), isSaved.contains(false) {
+        if isSaved.contains(true), isSaved.contains(false) || !isWhole {
             problem =
                 "Svaret gik i stå på vejen. Det, der står som gemt, er gemt. Resten ved jeg ikke. "
                 + Self.lookFirst
             next = nil
         } else if isSaved.contains(true) {
             problem =
-                "Svaret gik i stå på vejen. Det, der står som gemt, er gemt, så du skal ikke skrive det igen."
+                "Svaret gik i stå på vejen. Det, der står som gemt, er gemt, så skriv kun det igen, der mangler."
             next = nil
         } else {
             problem = "Svaret gik i stå på vejen, og jeg ved ikke, om det blev gemt. " + Self.lookFirst
@@ -811,19 +851,20 @@ public final class ChatStore {
     /// here even if the app is closed before the answer ends.
     private func rememberChanges(of message: ChatMessage, in turn: Turn) {
         let changes = message.changes
-        guard !changes.isEmpty, !turn.before.contains(where: { $0.id == message.id }) else { return }
+        guard !turn.before.contains(where: { $0.id == message.id }) else { return }
+        if changes.isEmpty { return memory.drop(turnID: turn.id) }
         let kept = memory.broken.last { $0.turnID == turn.id }
         if kept?.message.changes != changes { memory.keep(message, turnID: turn.id) }
     }
 
     @discardableResult
-    private func keepChanges(of turn: Turn) -> Bool {
+    private func keepChanges(of turn: Turn, isWhole: Bool = false) -> Bool {
         guard let message = messages.last, message.role == .assistant, !message.changes.isEmpty,
             !turn.before.contains(message)
         else { return false }
         // The server keeps an answer that went on after an approval itself.
         if turn.before.contains(where: { $0.id == message.id }) { return true }
-        memory.keep(message, turnID: turn.id)
+        memory.keep(message, turnID: turn.id, isWhole: isWhole)
         return true
     }
 

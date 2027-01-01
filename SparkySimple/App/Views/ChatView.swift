@@ -56,7 +56,7 @@ struct ChatView: View {
                 ForEach(chat.messages) { message in
                     MessageView(
                         message: message, isLatest: message.id == chat.messages.last?.id,
-                        canAnswer: chat.canAnswer(message),
+                        canAnswer: chat.canAnswer(message), isUnclear: chat.isUnclear(message),
                         onAnswer: { chat.answer($0, in: message.id, allow: $1) },
                         onChoose: { send($0) }
                     )

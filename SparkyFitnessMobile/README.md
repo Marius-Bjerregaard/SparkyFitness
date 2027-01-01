@@ -43,6 +43,14 @@ pnpm ios:release:clean
 pnpm android:release:clean
 ```
 
+### Your own copy on your iPhone
+
+```bash
+# Checks the tools, asks for your Apple Team ID the first time, then builds and installs.
+# Run it again after `git pull` to update the app. With a paid team it works for a year.
+./scripts/install-on-iphone.sh
+```
+
 ### Android phone over Wi-Fi (no cable)
 
 Needs Android 11 or newer, with the phone and the Mac on the same Wi-Fi. `adb` is in `~/Library/Android/sdk/platform-tools` if it is not on your `PATH`.

@@ -124,7 +124,11 @@ final class SparkyUITests: XCTestCase {
         let link = app.webViews.links["Log ind som Sso Test"]
         XCTAssertTrue(link.waitForExistence(timeout: 40))
         picture("14-udbyderens-side")
-        link.tap()
+        // The page ignores a tap while it is still sliding up.
+        for _ in 0..<3 where link.exists {
+            link.tap()
+            if link.waitForNonExistence(timeout: 8) { break }
+        }
         see("Din server har ingen AI sat op endnu", in: app)
         picture("15-ingen-ai")
     }

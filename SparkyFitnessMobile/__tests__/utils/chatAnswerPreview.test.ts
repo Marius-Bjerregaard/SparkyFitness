@@ -10,6 +10,12 @@ it('turns Markdown into one line of plain text', () => {
   );
 });
 
+it('turns a line break into a space and keeps comparisons', () => {
+  expect(chatAnswerPreview('Fat: 60 g<br>Fiber < 20 g, protein > 90 g')).toBe(
+    'Fat: 60 g Fiber < 20 g, protein > 90 g'
+  );
+});
+
 it('leaves out tables and code', () => {
   expect(
     chatAnswerPreview(

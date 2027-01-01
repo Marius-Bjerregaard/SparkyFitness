@@ -9,7 +9,7 @@ export function chatAnswerPreview(markdown: string): string {
       // Code and tables are unreadable on one line.
       .replace(/^[ \t]*```[\s\S]*?(?:^[ \t]*```[ \t]*$|$(?![\s\S]))/gm, '')
       .replace(/^[ \t]*\|.*$/gm, '')
-      .replace(/<[^>\n]+>/g, '')
+      .replace(/<br\s*\/?>/gi, ' ')
   )
     .replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, '$1')
     .replace(/\s+/g, ' ')

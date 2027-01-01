@@ -40,11 +40,9 @@ interface EatingEvent {
   loggedEnd?: Date;
   calories: number;
   description: string;
-  hasDinner?: boolean;
 }
 
 const MIN_FAST_DURATION_MINUTES = 600; // 10 hours minimum to classify as an intermittent fast
-const DAY_BREAK_MS = 5 * 60 * 60 * 1000; // food before 5 in the morning belongs to the evening before
 const CLOCK_SKEW_TOLERANCE_MS = 15 * 60 * 1000; // 15-minute tolerance for client-server clock drift and minute rounding
 
 export function classifyProtocol(durationMinutes: number): string {
@@ -107,24 +105,7 @@ function summarizeCluster(items: RawFoodMealPoint[]): EatingEvent {
     end,
     calories: totalCalories,
     description: primaryName,
-    hasDinner: items.some(
-      (item) => item.meal_type_name.trim().toLowerCase() === 'dinner'
-    ),
   };
-}
-
-/**
- * Whether the last day with food had its dinner. Dinner ends the eating of a
- * day, so the fast runs from the last food at once rather than when the eating
- * window closes. Food added later that evening moves the start.
- */
-function isDinnerDone(events: EatingEvent[], timezone: string): boolean {
-  const last = events.at(-1);
-  if (!last) return false;
-  const dayOf = (event: EatingEvent) =>
-    instantToDay(new Date(event.start.getTime() - DAY_BREAK_MS), timezone);
-  const lastDay = dayOf(last);
-  return events.some((event) => event.hasDinner && dayOf(event) === lastDay);
 }
 
 /**
@@ -306,129 +287,13 @@ export async function getCurrentAutoFast(
   const targetFastHours = prefs.target_fasting_hours || 16.0;
   const targetEatingHours = prefs.target_eating_hours || 8.0;
 
-  // Filter eating events that occurred on today's calendar date in user's timezone
-  const todayEvents = eatingEvents.filter(
-    (e) => instantToDay(e.start, timezone) === today
-  );
-
-  // If the user has logged meals today, check if they are in their eating window
-  if (todayEvents.length > 0) {
-    const firstMealToday = todayEvents[0];
-    const lastMealToday = todayEvents[todayEvents.length - 1];
-
-    // The eating window opened at the start of today's first meal and closes after targetEatingHours
-    const eatingWindowEnd = new Date(
-      firstMealToday.start.getTime() + targetEatingHours * 60 * 60 * 1000
-    );
-
-    // If current time is inside the eating window, user is NOT fasting yet — eating window is active
-    if (
-      now.getTime() < eatingWindowEnd.getTime() &&
-      !isDinnerDone(eatingEvents, timezone)
-    ) {
-      const remainingMinutes = Math.max(
-        0,
-        Math.floor((eatingWindowEnd.getTime() - now.getTime()) / 60000)
-      );
-      const elapsedMinutes = Math.floor(
-        (now.getTime() - firstMealToday.start.getTime()) / 60000
-      );
-
-      return {
-        id: `auto-eating-window-${firstMealToday.start.toISOString()}`,
-        user_id: userId,
-        start_time: firstMealToday.start.toISOString(),
-        end_time: null,
-        target_end_time: eatingWindowEnd.toISOString(),
-        duration_minutes: elapsedMinutes,
-        fasting_type: `${prefs.target_fasting_hours || 16}:${prefs.target_eating_hours || 8}`,
-        status: 'ACTIVE',
-        is_auto_calculated: true,
-        is_eating_window: true,
-        start_meal_name: lastMealToday.description,
-        eating_window_remaining_minutes: remainingMinutes,
-      };
-    }
-
-    // After dinner, or once the eating window has closed, fasting begins from the end of today's last meal
-    const fastStartTime = lastMealToday.end;
-    if (now.getTime() <= fastStartTime.getTime()) {
-      return null;
-    }
-
-    const existingFast = await findCurrentFastForMeal(
-      userId,
-      lastMealToday,
-      now
-    );
-    if (
-      existingFast &&
-      existingFast.status === 'COMPLETED' &&
-      existingFast.end_time
-    ) {
-      const fastEndTime = new Date(existingFast.end_time);
-      const eatingWindowEnd = new Date(
-        fastEndTime.getTime() + targetEatingHours * 60 * 60 * 1000
-      );
-      if (
-        now.getTime() >= fastEndTime.getTime() - CLOCK_SKEW_TOLERANCE_MS &&
-        now.getTime() < eatingWindowEnd.getTime()
-      ) {
-        const remainingMinutes = Math.max(
-          0,
-          Math.floor((eatingWindowEnd.getTime() - now.getTime()) / 60000)
-        );
-        const elapsedMinutes = Math.max(
-          0,
-          Math.floor((now.getTime() - fastEndTime.getTime()) / 60000)
-        );
-
-        return {
-          id: `auto-eating-window-${fastEndTime.toISOString()}`,
-          user_id: userId,
-          start_time: fastEndTime.toISOString(),
-          end_time: null,
-          target_end_time: eatingWindowEnd.toISOString(),
-          duration_minutes: elapsedMinutes,
-          fasting_type: `${prefs.target_fasting_hours || 16}:${prefs.target_eating_hours || 8}`,
-          status: 'ACTIVE',
-          is_auto_calculated: true,
-          is_eating_window: true,
-          start_meal_name: lastMealToday.description,
-          eating_window_remaining_minutes: remainingMinutes,
-        };
-      }
-      // The fast from fastStartTime was already completed; do not resurrect it as active.
-      return null;
-    }
-
-    const elapsedMinutes = Math.floor(
-      (now.getTime() - fastStartTime.getTime()) / (60 * 1000)
-    );
-    const targetEndTime = new Date(
-      fastStartTime.getTime() + targetFastHours * 60 * 60 * 1000
-    );
-
-    return {
-      id: `auto-${fastStartTime.toISOString()}`,
-      user_id: userId,
-      start_time: fastStartTime.toISOString(),
-      end_time: null,
-      target_end_time: targetEndTime.toISOString(),
-      duration_minutes: elapsedMinutes,
-      fasting_type: prefs.default_protocol || '16-8',
-      status: 'ACTIVE',
-      is_auto_calculated: true,
-      start_meal_name: lastMealToday.description,
-    };
-  }
-
-  // If no meals logged today yet, evaluate the fast ongoing since yesterday's last meal
+  // The fast runs from the last food there is, whichever meal it was: a meal
+  // nobody logged must not keep it from starting. More food starts it over.
   const lastEvent = eatingEvents[eatingEvents.length - 1];
   const fastStartTime = lastEvent.end;
 
-  // If the last meal was logged in the future (or clock skew), no active fast yet
-  if (now.getTime() <= fastStartTime.getTime()) {
+  // No fast yet while the meal duration still runs
+  if (now.getTime() < fastStartTime.getTime()) {
     return null;
   }
 

@@ -33,6 +33,7 @@ import {
   type FoodPhotoEstimateResponse,
   type FoodPhotoLogItem,
   type FoodPhotoLogRequest,
+  toHourMinute,
 } from '@workspace/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -129,13 +130,20 @@ interface EstimateToolResult {
   estimate?: FoodPhotoEstimateResponse;
   meal_type?: string;
   entry_date?: string;
+  entry_time?: string;
 }
 
 export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
-  { image_url?: string; meal_type?: string; entry_date?: string },
+  {
+    image_url?: string;
+    meal_type?: string;
+    entry_date?: string;
+    entry_time?: string;
+  },
   EstimateToolResult | string
 > = ({ args, result, status, toolName }) => {
   const { t } = useTranslation();
+  const entryTimeId = useId();
   const isMealDescription = toolName === 'sparky_estimate_meal_description';
   const { timezone, energyUnit, convertEnergy, getEnergyUnitString } =
     usePreferences();
@@ -257,6 +265,16 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
   );
   const entryDate =
     selectedEntryDate || detectedEntryDate || getTodayString(timezone);
+
+  // When they ate, if they said so. Empty is fine: the server then goes by
+  // when it was logged.
+  const [selectedEntryTime, setSelectedEntryTime] = useState<string | null>(
+    null
+  );
+  const detectedEntryTime =
+    args?.entry_time ??
+    (typeof result === 'object' ? result?.entry_time : undefined);
+  const entryTime = selectedEntryTime ?? toHourMinute(detectedEntryTime) ?? '';
 
   // Parse structured estimate from tool call result
   const estimate = useMemo<FoodPhotoEstimateResponse | null>(() => {
@@ -405,7 +423,7 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
     const payload: FoodPhotoLogRequest = {
       mode: saveMode === 'one_food' ? 'combined' : 'grouped',
       entry_date: entryDate,
-      entry_time: null,
+      entry_time: entryTime || null,
       meal_type: mealType,
       meal_type_id: null,
       name: mealName.trim() || fallbackEntryName,
@@ -442,6 +460,7 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
     mealName,
     rows,
     entryDate,
+    entryTime,
     mealType,
     logEstimate,
     fallbackEntryName,
@@ -544,7 +563,7 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
       {isExpanded && (
         <div className="p-4 space-y-4">
           {/* Meal Title Input, Day & Slot Picker */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
             <div className="sm:col-span-2 space-y-1">
               <Label className="text-xs text-muted-foreground">
                 {t('foodPhoto.mode.mealName', { defaultValue: 'Meal Name' })}
@@ -593,6 +612,24 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
                 type="date"
                 value={entryDate}
                 onChange={(e) => setSelectedEntryDate(e.target.value || null)}
+                disabled={logged}
+                className="h-9"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label
+                htmlFor={entryTimeId}
+                className="text-xs text-muted-foreground"
+              >
+                {t('mealBuilder.entryTimeOptional', {
+                  defaultValue: 'Time (optional)',
+                })}
+              </Label>
+              <Input
+                id={entryTimeId}
+                type="time"
+                value={entryTime}
+                onChange={(e) => setSelectedEntryTime(e.target.value)}
                 disabled={logged}
                 className="h-9"
               />
@@ -929,6 +966,7 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
             initialMealName={mealName}
             source="food-diary"
             foodEntryDate={entryDate}
+            initialEntryTime={entryTime}
             foodEntryMealType={mealType}
             onCancel={() => setShowMealBuilderModal(false)}
             onSave={(loggedMealId) => {

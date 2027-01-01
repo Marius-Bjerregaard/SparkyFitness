@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FOOD_ESTIMATE_TEXT_MAX_LENGTH } from '@workspace/shared';
+import { optionalEntryTimeSchema } from './common.js';
 
 export const AnalyzeFoodImageSchema = z
   .object({
@@ -37,6 +38,7 @@ export const AnalyzeFoodImageSchema = z
       .describe(
         'Optional. Calendar day (YYYY-MM-DD) the user asked this to be logged for (e.g. "yesterday", "last Monday"), or, when they named none and the message says when the photo was taken, that day (the first photo\'s when there are several). Omit for today; the meal card defaults to the user\'s current day.'
       ),
+    entry_time: optionalEntryTimeSchema,
   })
   .strict();
 
@@ -64,6 +66,7 @@ export const EstimateMealDescriptionSchema = z
       .describe(
         'Optional. Calendar day (YYYY-MM-DD) the user asked about (e.g. "yesterday"). Omit for today.'
       ),
+    entry_time: optionalEntryTimeSchema,
   })
   .strict();
 

@@ -16,20 +16,26 @@ export const FOOD_PHOTO_ESTIMATE_PART_TYPE = 'data-food-photo-estimate';
 
 export interface FoodPhotoEstimateCapture {
   estimate: FoodPhotoEstimateResponse;
+  /** When the person said they ate it, HH:MM. */
+  entry_time?: string;
   capturedAt: string;
 }
 
 export interface FoodPhotoEstimateSink {
-  set(estimate: FoodPhotoEstimateResponse): void;
+  set(estimate: FoodPhotoEstimateResponse, entryTime?: string): void;
   get(): FoodPhotoEstimateCapture | null;
 }
 
 export function createFoodPhotoEstimateSink(): FoodPhotoEstimateSink {
   let captured: FoodPhotoEstimateCapture | null = null;
   return {
-    set(estimate) {
+    set(estimate, entryTime) {
       // Last one wins: a turn that analyses twice should log what it showed last.
-      captured = { estimate, capturedAt: new Date().toISOString() };
+      captured = {
+        estimate,
+        entry_time: entryTime,
+        capturedAt: new Date().toISOString(),
+      };
     },
     get() {
       return captured;

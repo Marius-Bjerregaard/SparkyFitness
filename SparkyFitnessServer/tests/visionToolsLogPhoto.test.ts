@@ -119,6 +119,21 @@ describe('sparky_log_food_photo', () => {
     expect(payload.save_as_meal).toEqual({ name: 'Chicken biryani' });
   });
 
+  it('logs the time the person said they ate, from this message or the estimate', async () => {
+    const sink = createFoodPhotoEstimateSink();
+    sink.set(estimate(), '18:15');
+    const tools = buildVisionTools(USER, sink);
+    const args = { ...ARGS, save_mode: 'one_food' as const };
+    await tools.sparky_log_food_photo.execute!(args, {} as never);
+    await tools.sparky_log_food_photo.execute!(
+      { ...args, entry_time: '17:30' },
+      {} as never
+    );
+    expect(
+      createPhotoLoggedMealMock.mock.calls.map((call) => call[2].entry_time)
+    ).toEqual(['18:15', '17:30']);
+  });
+
   it('converts each ingredient to per-100g with the grams on quantity', async () => {
     const tools = toolsWithSink(estimate());
     await tools.sparky_log_food_photo.execute!(

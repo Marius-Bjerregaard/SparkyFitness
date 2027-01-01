@@ -74,6 +74,76 @@ struct LiveServerTests {
         #expect(store.finishedTurns == 2)
     }
 
+    /// Sending the same days again changes nothing, as both apps may do it.
+    @Test func sendsAppleHealth() async throws {
+        let api = SparkyAPI(account: try await account())
+        let midnight = Calendar.current.startOfDay(for: .now)
+        let today = Day.text(.now)
+        let nights = SleepSample.nights(
+            [
+                SleepSample(
+                    start: midnight.addingTimeInterval(-3600),
+                    end: midnight.addingTimeInterval(3600), stage: .light),
+                SleepSample(
+                    start: midnight.addingTimeInterval(3600),
+                    end: midnight.addingTimeInterval(2 * 3600), stage: .deep),
+            ], endingAfter: midnight)
+        let run = HealthWorkout(
+            id: UUID(), activity: 37, start: midnight.addingTimeInterval(60),
+            end: midnight.addingTimeInterval(1860), seconds: 1800, calories: 310, meters: 5000,
+            steps: 4800, timeZone: nil, isIndoorOnSparkyWatch: nil)
+        #expect(try await api.usesMoveRing() == false)
+        for _ in 1...2 {
+            try await api.send(
+                numbers: [
+                    HealthRecord.day("step", "count", 8423, on: today),
+                    HealthRecord.day("active_calories", "kcal", 540, on: today),
+                    HealthRecord.day("heart_rate_min", "bpm", 52, on: today),
+                ]
+                    + HealthRecord.readings("weight", "kg", [(.now, 81.4)])
+                    + HealthRecord.readings("resting_heart_rate", "bpm", [(.now, 54)]),
+                nights: nights, workouts: HealthWorkout.records([run], from: midnight))
+        }
+        let all = try await api.series(from: today, to: today)
+        func value(_ id: String) -> Double? { all.first { $0.id == id }?.points.last?.value }
+        #expect(value("steps") == 8423)
+        #expect(value("weight") == 81.4)
+        #expect(value("timeAsleep") == 3)
+        let pulse = try #require(all.first { $0.value.name == "Hvilepuls fra Apple Health" })
+        #expect(pulse.value.group == .heart)
+        #expect(pulse.points.last?.value == 54)
+        #expect(all.contains { $0.value.name == "Puls, lavest" })
+        #expect(
+            try await api.series(of: pulse.value, from: today, to: today).points == pulse.points)
+        #expect(value("workoutCount") == 1)
+        #expect(value("exerciseDistance") == 5)
+        let log = try await api.dayLog(today)
+        #expect(log.workouts.map(\.name) == ["Running"] && log.workouts[0].calories == 310)
+        #expect(log.burned >= 540 && log.burned < 850)
+        await #expect(throws: SparkyError.self) {
+            try await api.send(
+                numbers: [["type": "step", "value": "x", "date": .string(today)]], nights: [],
+                workouts: [])
+        }
+    }
+
+    /// Every value is one the server knows, as it refuses a list with an unknown.
+    @Test func readsEveryValue() async throws {
+        let api = SparkyAPI(account: try await account())
+        let today = Day.text(.now)
+        for value in Value.all {
+            _ = try await api.series(of: value, from: today, to: today)
+        }
+        let store = await store(try await account())
+        store.send("Jeg spiste kylling med ris")
+        await store.settle()
+        let all = try await api.series(from: today, to: today)
+        #expect(all.first { $0.id == "calories" }?.points.first?.value ?? 0 >= 520)
+        #expect(!all.contains { $0.id == "boneMass" })
+        let log = try await api.dayLog(today)
+        #expect(log.meals.contains { $0.name == "Frokost" })
+    }
+
     @Test func turnsOnAutomaticFasting() async throws {
         let api = SparkyAPI(account: try await account())
         try await api.setFastLength(14)

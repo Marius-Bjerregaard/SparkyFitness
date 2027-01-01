@@ -73,6 +73,15 @@ struct SettingsView: View {
                         Text("Fasten regnes fra det tidspunkt, du spiste, og begynder forfra, hvis du spiser mere. Glemte du at skrive det ind, så skriv for eksempel \"jeg spiste aftensmad kl. 18\".")
                     }
                 }
+                if HealthSync.isAvailable {
+                    Section {
+                        Toggle(
+                            "Hent fra Apple Health",
+                            isOn: saving(session.healthIsOn) { try await session.setHealth($0) })
+                    } footer: {
+                        Text("Sender skridt, forbrænding, puls, søvn, vægt og træning til din server, når du åbner appen. Du kan også have det slået til i den officielle app. Har uret optaget en træning, så lad være med også at skrive den i samtalen, for så tæller den to gange.")
+                    }
+                }
                 if let problem {
                     Section { Text(problem).foregroundStyle(.secondary) }
                 }

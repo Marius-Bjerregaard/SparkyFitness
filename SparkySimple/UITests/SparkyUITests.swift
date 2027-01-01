@@ -293,6 +293,22 @@ final class SparkyUITests: XCTestCase {
         picture("08-billede")
     }
 
+    /// The day first, then a value over time.
+    func test7AllValues() throws {
+        let app = try launch()
+        app.buttons["Alle tal"].tap()
+        see("Spist", in: app)
+        sleep(3)
+        picture("13-alle-tal")
+        let calories = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kalorier'"))
+            .firstMatch
+        for _ in 0..<6 where !calories.exists || !calories.isHittable { app.swipeUp() }
+        calories.tap()
+        XCTAssertTrue(app.buttons["Måned"].waitForExistence(timeout: 20))
+        sleep(2)
+        picture("14-et-tal")
+    }
+
     func test8SettingsAndLogOut() throws {
         let app = try launch()
         app.buttons["Indstillinger"].tap()
@@ -300,6 +316,8 @@ final class SparkyUITests: XCTestCase {
             .firstMatch
         XCTAssertTrue(morning.waitForExistence(timeout: 20))
         picture("09-indstillinger")
+        XCTAssertTrue(app.switches["Hent fra Apple Health"].exists)
+        if !app.buttons["Log ud"].exists || !app.buttons["Log ud"].isHittable { app.swipeUp() }
         app.buttons["Log ud"].tap()
         XCTAssertTrue(app.buttons["Fortsæt"].waitForExistence(timeout: 20))
     }

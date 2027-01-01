@@ -7,7 +7,8 @@ En lille iPhone-app til en SparkyFitness-server. Du skriver, siger eller fotogra
 - Under tandhjulet kan du lade Sparky skrive til dig, for eksempel om morgenen.
 - Under tandhjulet kan du også lade fasten starte af sig selv efter aftensmad. Den begynder forfra, hvis du spiser mere. Glemte du at skrive maden ind, så skriv hvornår, for eksempel "jeg spiste aftensmad kl. 18".
 - Du kan lukke appen, så snart du har sendt en besked. Svaret står klar, når du kommer tilbage, og du får som regel en notifikation.
-- Appen henter ikke data fra Apple Health. Behold den officielle app til det.
+- Under tandhjulet kan du lade appen hente skridt, forbrænding, puls, søvn, vægt og træning fra Apple Health og sende det til din server. Det sker, når du åbner appen. Den kan bruges sammen med den officielle app.
+- Tryk på grafen øverst for at se alle dine tal, dag for dag og over tid.
 
 ## Det skal du bruge
 

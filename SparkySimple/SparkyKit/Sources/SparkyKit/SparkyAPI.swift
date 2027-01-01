@@ -55,21 +55,23 @@ public struct SparkyAPI: Sendable {
     }
 
     private func request(
-        _ method: String, _ path: String, query: [String: String] = [:], body: JSONValue? = nil
+        _ method: String, _ path: String, query: [String: String] = [:], body: JSONValue? = nil,
+        headers: [String: String] = [:]
     ) throws -> URLRequest {
         try Self.request(
             method, path, server: account.server, query: query, body: body,
-            headers: ["Authorization": "Bearer \(account.token)"])
+            headers: headers.merging(["Authorization": "Bearer \(account.token)"]) { $1 })
     }
 
     @discardableResult
     func call(
-        _ method: String, _ path: String, query: [String: String] = [:], body: JSONValue? = nil
+        _ method: String, _ path: String, query: [String: String] = [:], body: JSONValue? = nil,
+        headers: [String: String] = [:], timeout: TimeInterval = 20
     ) async throws -> JSONValue {
         let (data, response) = try await Self.reaching {
-            var request = try request(method, path, query: query, body: body)
+            var request = try request(method, path, query: query, body: body, headers: headers)
             // Long enough for a phone on the move, short enough to wait for.
-            request.timeoutInterval = 20
+            request.timeoutInterval = timeout
             return try await http.data(for: request)
         }
         try Self.check(response, data)
@@ -162,10 +164,8 @@ public struct SparkyAPI: Sendable {
     // MARK: Today
 
     public func today(on date: Date = .now, calendar: Calendar = .current) async throws -> Today {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        let day = [parts.year ?? 0, parts.month ?? 0, parts.day ?? 0]
-            .map { $0 < 10 ? "0\($0)" : "\($0)" }
-            .joined(separator: "-")
-        return Today(try await call("GET", "/api/daily-summary", query: ["date": day]))
+        Today(
+            try await call(
+                "GET", "/api/daily-summary", query: ["date": Day.text(date, calendar: calendar)]))
     }
 }

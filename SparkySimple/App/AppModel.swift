@@ -57,6 +57,7 @@ final class AppModel {
         self.session = nil
         AccountStorage.delete()
         CoachNotifier.removeAll()
+        HealthSync.turnOff()
         UserDefaults.standard.removeObject(forKey: Session.toneAskedKey)
         UserDefaults.standard.removeObject(forKey: Session.awaitsAnswerKey)
         Task { await session.api.logOut() }
@@ -161,6 +162,7 @@ final class Session {
         }
         await numbers
         await refreshCoach()
+        await sendHealth()
         // A coach can have been turned on at the website. iOS only asks once.
         if let coach, coach.featureIsOn, coach.coaches.contains(where: \.isOn) {
             await CoachNotifier.askPermission()
@@ -182,6 +184,24 @@ final class Session {
         if let today = try? await api.today(), day == now { self.today = today }
         // Without a connection, the fast goes on as last seen.
         do { self.fast = try await fast } catch {}
+    }
+
+    // MARK: Apple Health
+
+    var healthIsOn = HealthSync.isOn
+
+    func setHealth(_ on: Bool) async throws {
+        if on { try await HealthSync.turnOn(api) } else { HealthSync.turnOff() }
+        healthIsOn = HealthSync.isOn
+        if on { await refreshToday() }
+    }
+
+    /// Now and then while the app is used. It is tried again the next time, so
+    /// a failure is nothing the person has to know.
+    func sendHealth() async {
+        if (try? await HealthSync.send(to: api, ifOlderThan: 5 * 60)) == true {
+            await refreshToday()
+        }
     }
 
     func refreshFastSettings() async {

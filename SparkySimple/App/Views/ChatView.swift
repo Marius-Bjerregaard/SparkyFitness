@@ -16,6 +16,7 @@ struct ChatView: View {
     @State private var readAnswer: [MessagePart]?
     @State private var pictures: [Picture] = []
     @State private var showsSettings = false
+    @State private var showsValues = false
     @State private var position = ScrollPosition(edge: .bottom)
 
     private var chat: ChatStore { session.chat }
@@ -23,6 +24,7 @@ struct ChatView: View {
     var body: some View {
         conversation
             .sheet(isPresented: $showsSettings) { SettingsView(session: session) }
+            .sheet(isPresented: $showsValues) { ValuesView(session: session) }
             .onAppear { if pictures.isEmpty { putBack(chat.returnedPictures) } }
             // Only when the app is open: iOS also starts it to look for messages
             // from the coach, and those must not count as read then.
@@ -138,6 +140,11 @@ struct ChatView: View {
                     .fontDesign(.rounded)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                Button("Alle tal", systemImage: "chart.xyaxis.line") { showsValues = true }
+                    .labelStyle(.iconOnly)
+                    .font(.title3)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
                 Button("Indstillinger", systemImage: "gearshape") { showsSettings = true }
                     .labelStyle(.iconOnly)
                     .font(.title3)

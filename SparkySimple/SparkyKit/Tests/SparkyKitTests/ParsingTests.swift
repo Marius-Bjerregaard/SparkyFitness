@@ -445,3 +445,116 @@ struct AccessKeyTests {
         #expect(try JSONDecoder().decode(Account.self, from: Data(old.utf8)).access == nil)
     }
 }
+
+struct ValueTests {
+    private func text(_ id: String, _ stored: Double) -> String? {
+        Value.all.first { $0.id == id }?.text(stored)
+    }
+
+    @Test func writesEachValueAsItIsRead() {
+        #expect(text("calories", 1240.4) == "1.240 kcal")
+        #expect(text("weight", 81.4) == "81,4 kg")
+        #expect(text("timeAsleep", 7.4) == "7 t 24 min")
+        #expect(text("deepSleepMinutes", 45) == "45 min")
+        #expect(text("bedtime", 330) == "kl. 23.30")
+        #expect(text("bedtime", 390) == "kl. 0.30")
+        #expect(text("mood", 75) == "7,5 af 10")
+        #expect(text("meditated", 1) == "Ja")
+    }
+
+    @Test func hasEachValueOnce() {
+        #expect(Set(Value.all.map(\.id)).count == Value.all.count)
+        #expect(Set(Value.all.map(\.name)).count == Value.all.count)
+    }
+
+    @Test func showsTheLatestUpToTheDay() {
+        let series = Series(
+            value: Value.all[0],
+            points: [.init(day: "2026-10-01", value: 1), .init(day: "2026-10-04", value: 3)])
+        #expect(series.latest(upTo: "2026-10-03")?.value == 1)
+        #expect(series.latest(upTo: "2026-09-30") == nil)
+        #expect(series.average == 2)
+    }
+
+    @Test func readsADay() throws {
+        let log = DayLog(
+            try JSONValue(
+                parsing: Data(
+                    #"""
+                    {"calorieBalance":{"eaten":700,"burned":300,"goal":2000},
+                     "foodEntries":[
+                      {"id":"a","food_name":"Lasagne","meal_type":"dinner","quantity":1,"unit":"portion","serving_size":1,"calories":500},
+                      {"id":"b","food_name":"Skyr","meal_type":"breakfast","quantity":150,"unit":"g","serving_size":100,"calories":60}],
+                     "exerciseSessions":[
+                      {"id":"c","type":"preset","name":"Ben","total_duration_minutes":45,"exercises":[{"calories_burned":100},{"calories_burned":200}]},
+                      {"id":"d","type":"individual","name":"Løb","duration_minutes":30,"calories_burned":310}]}
+                    """#.utf8)))
+        #expect(log.meals.map(\.name) == ["Morgenmad", "Aftensmad"])
+        #expect(log.meals[0].foods[0].amount == "150 g")
+        #expect(log.meals[0].calories == 90)
+        #expect(log.workouts.map(\.calories) == [300, 310])
+        #expect(log.workouts[0].amount == "45 min")
+    }
+}
+
+struct HealthTests {
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Copenhagen") ?? .gmt
+        return calendar
+    }()
+
+    private func time(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(
+            from: DateComponents(year: 2026, month: 10, day: day, hour: hour, minute: minute))
+            ?? .distantPast
+    }
+
+    @Test func putsANightTogetherFromSeveralSources() {
+        let nights = SleepSample.nights(
+            [
+                SleepSample(start: time(3, 23), end: time(4, 7), stage: .inBed),
+                SleepSample(start: time(3, 23), end: time(4, 7), stage: .asleep),
+                SleepSample(start: time(3, 23, 30), end: time(4, 1), stage: .light),
+                SleepSample(start: time(4, 1), end: time(4, 2), stage: .deep),
+                SleepSample(start: time(4, 2), end: time(4, 2, 10), stage: .awake),
+                // An afternoon nap is a sleep of its own.
+                SleepSample(start: time(4, 14), end: time(4, 15), stage: .asleep),
+                // Half of a night that is over before the period begins.
+                SleepSample(start: time(2, 6), end: time(2, 7), stage: .light),
+            ], endingAfter: time(3, 0), calendar: calendar)
+        #expect(nights.count == 2)
+        #expect(nights[0]["entry_date"]?.string == "2026-10-04")
+        #expect(nights[0]["duration_in_seconds"]?.double == 28800)
+        #expect(nights[0]["deep_sleep_seconds"]?.double == 3600)
+        #expect(nights[0]["light_sleep_seconds"]?.double == 5400)
+        #expect(nights[0]["awake_sleep_seconds"]?.double == 600)
+        #expect(nights[0]["time_asleep_in_seconds"]?.double == 28200)
+        #expect(
+            nights[0]["stage_events"]?.array?.compactMap { $0["stage_type"]?.string }
+                == ["asleep", "light", "deep", "awake", "asleep"])
+    }
+
+    @Test func keepsTheFirstReadingOfEachDay() {
+        let readings = HealthRecord.readings(
+            "weight", "kg",
+            [(time(4, 20), 82), (time(4, 7), 81), (time(3, 7), 81.5)], calendar: calendar)
+        #expect(readings.map { $0["value"]?.double } == [81.5, 81])
+        #expect(readings.map { $0["date"]?.string } == ["2026-10-03", "2026-10-04"])
+    }
+
+    /// The server would clear the rest of that day.
+    @Test func leavesOutAWorkoutThatBeganTheDayBefore() {
+        func run(_ start: Date) -> HealthWorkout {
+            HealthWorkout(
+                id: UUID(), activity: 37, start: start, end: start.addingTimeInterval(1800),
+                seconds: 1800, calories: 300, meters: 5016, steps: 0, timeZone: nil,
+                isIndoorOnSparkyWatch: nil)
+        }
+        let records = HealthWorkout.records(
+            [run(time(3, 23, 50)), run(time(4, 8))], from: time(4, 0), calendar: calendar)
+        #expect(records.count == 1)
+        #expect(records[0]["title"]?.string == "Running")
+        #expect(records[0]["distance"]?.double == 5.02)
+    }
+}

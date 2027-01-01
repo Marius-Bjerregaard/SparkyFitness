@@ -1,12 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { AppState } from 'react-native';
+import { chatTurnIdOf } from '@workspace/shared';
 import {
   useAppPreferencesStore,
   whenPreferencesHydrated,
 } from '../stores/appPreferencesStore';
 import { addLog } from './LogService';
-import { turnIdOf } from './api/chatTurnRecovery';
 import {
   CHAT_ANSWER_KIND,
   dismissDeliveredNotification,
@@ -173,7 +173,7 @@ export async function chatAnswersShown(
   await loadAwaitedChatTurns();
   if (turns.length === 0) return;
   const answered = new Set(
-    messages.filter((m) => m.role === 'assistant').map((m) => turnIdOf(m))
+    messages.filter((m) => m.role === 'assistant').map((m) => chatTurnIdOf(m))
   );
   for (const { turnId } of turns) {
     if (answered.has(turnId)) chatAnswerArrived(turnId);

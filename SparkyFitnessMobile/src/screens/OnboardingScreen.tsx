@@ -201,14 +201,14 @@ export default function OnboardingScreen({ navigation }: Props) {
 
   const finishOnboarding = () => {
     void markCurrentVersionSeen();
-    navigation.replace('Tabs', { screen: 'Settings' });
+    navigation.replace('Tabs', { screen: 'Today' });
   };
 
   const finishWithConnection = () => {
     void markCurrentVersionSeen();
     queryClient.invalidateQueries({ queryKey: serverConnectionQueryKey });
     void notifyNewCoachMessages();
-    navigation.replace('Tabs', { screen: 'Dashboard' });
+    navigation.replace('Tabs', { screen: 'Today' });
   };
 
   // --- Page 1: Next handler ---

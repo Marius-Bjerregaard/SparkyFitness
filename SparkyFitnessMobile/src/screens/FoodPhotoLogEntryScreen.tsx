@@ -15,6 +15,8 @@ import LiveDailyTotalsStrip, {
 import Icon from '../components/Icon';
 import StepperInput from '../components/StepperInput';
 import BottomSheetPicker from '../components/BottomSheetPicker';
+import TimeSheet, { type TimeSheetRef } from '../components/TimeSheet';
+import { formatTimeLabel } from '../utils/entryTimeDisplay';
 import CalendarSheet, {
   type CalendarSheetRef,
 } from '../components/CalendarSheet';
@@ -93,6 +95,9 @@ const FoodPhotoLogEntryScreen: React.FC<Props> = ({ navigation, route }) => {
   const [entryDate, setEntryDate] = useState<string>(
     route.params.date ?? getTodayDate()
   );
+  // Empty is fine: the server then goes by when it was logged.
+  const [entryTime, setEntryTime] = useState(params.entryTime ?? '');
+  const timeSheetRef = useRef<TimeSheetRef>(null);
   const [quantity, setQuantity] = useState<string>('1');
 
   const calendarRef = useRef<CalendarSheetRef>(null);
@@ -269,7 +274,7 @@ const FoodPhotoLogEntryScreen: React.FC<Props> = ({ navigation, route }) => {
           payload: {
             mode: 'grouped',
             entry_date: entryDate,
-            entry_time: null,
+            entry_time: entryTime || null,
             meal_type: selectedMealType?.name ?? '',
             meal_type_id: selectedMealTypeId,
             name: params.mealName,
@@ -320,6 +325,7 @@ const FoodPhotoLogEntryScreen: React.FC<Props> = ({ navigation, route }) => {
           unit: saveFoodPayload.serving_unit,
           meal_type_id: selectedMealTypeId,
           entry_date: entryDate,
+          entry_time: entryTime || null,
         },
         entryImages: params.photoUris?.length
           ? splitPickerImages(params.photoUris.map(toNewImage))
@@ -443,6 +449,32 @@ const FoodPhotoLogEntryScreen: React.FC<Props> = ({ navigation, route }) => {
           </TouchableOpacity>
         </View>
 
+        {/* Time row */}
+        <View className="flex-row items-center mb-4">
+          <Text className="text-text-secondary text-base mr-2">
+            {t('foodEntryAdd.labels.time', { defaultValue: 'Time' })}
+          </Text>
+          <TouchableOpacity
+            testID="photo-log-time"
+            accessibilityRole="button"
+            onPress={() => timeSheetRef.current?.present()}
+            activeOpacity={0.7}
+            className="flex-row items-center"
+          >
+            <Text className="text-text-primary text-base font-medium">
+              {formatTimeLabel(entryTime, preferences?.time_format) ??
+                t('foodEntryAdd.labels.none', { defaultValue: 'None' })}
+            </Text>
+            <Icon
+              name="chevron-down"
+              size={12}
+              color={textPrimary}
+              style={{ marginLeft: 6 }}
+              weight="medium"
+            />
+          </TouchableOpacity>
+        </View>
+
         {/* Servings row — hidden for a grouped log, where the amounts live on
             each ingredient and a meal-level multiplier would be misleading. */}
         {isGrouped ? (
@@ -480,6 +512,11 @@ const FoodPhotoLogEntryScreen: React.FC<Props> = ({ navigation, route }) => {
         ref={calendarRef}
         selectedDate={entryDate}
         onSelectDate={(date) => setEntryDate(date)}
+      />
+      <TimeSheet
+        ref={timeSheetRef}
+        value={entryTime}
+        onSelectTime={setEntryTime}
       />
     </View>
   );

@@ -100,11 +100,11 @@ export interface GuidedCheckInParams {
 }
 
 export type TabParamList = {
+  Today: undefined;
   Dashboard: undefined;
   Diary: { selectedDate?: string } | undefined;
   Add: undefined;
   Library: undefined;
-  Settings: undefined;
 };
 
 /** `settingId` is the setting Settings search asked a screen to show. */
@@ -113,6 +113,8 @@ export type SettingsTargetParams = { settingId?: string } | undefined;
 export type RootStackParamList = {
   Onboarding: undefined;
   Tabs: NavigatorScreenParams<TabParamList>;
+  /** Opened from the gear on the Today tab: the tab bar has no room for it. */
+  Settings: undefined;
   Journal: undefined;
   FamilyMembers: { copySource: FamilyCopySource } | undefined;
   FamilyDiary: { familyUser: FamilyDiaryUser; date?: string };
@@ -781,6 +783,8 @@ export type FoodPhotoFlowParamList = {
   };
   EstimateReview: {
     date?: string;
+    /** When it was eaten (HH:mm), if the person said so in the chat. */
+    entryTime?: string;
     estimate: FoodPhotoEstimateResponse;
     /** The photos the estimate was made from, attached to what gets logged. */
     photoUris?: string[];
@@ -801,6 +805,7 @@ export type FoodPhotoFlowParamList = {
   LogEntry:
     | {
         date?: string;
+        entryTime?: string;
         /** Preselected meal type when the flow was started from a meal detail. */
         mealTypeId?: string;
         /** The photos the estimate was made from, attached to the diary entry. */
@@ -810,6 +815,7 @@ export type FoodPhotoFlowParamList = {
       }
     | {
         date?: string;
+        entryTime?: string;
         mealTypeId?: string;
         /** The photos the estimate was made from, attached to the logged meal. */
         photoUris?: string[];

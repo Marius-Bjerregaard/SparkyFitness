@@ -7,10 +7,10 @@ import { createNativeBottomTabNavigator } from '@bottom-tabs/react-navigation';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useCSSVariable } from 'uniwind';
 import { createIOSNativeHeaderOptions } from '../utils/nativeHeaderItems';
+import TodayScreen from '../screens/TodayScreen';
 import DashboardScreen from '../screens/DashboardScreen';
 import DiaryScreen from '../screens/DiaryScreen';
 import LibraryScreen from '../screens/LibraryScreen';
-import SettingsScreen from '../screens/SettingsScreen';
 import RecipesTabScreen from '../screens/RecipesTabScreen';
 import { useRecipesTabOn } from '../hooks/useMobileFeatures';
 import type { TabParamList } from '../types/navigation';
@@ -37,12 +37,7 @@ import { useConfirmedVerticalBar } from '../hooks/useVerticalBar';
 import { useHeaderActionColors } from '../hooks/useHeaderActionColors';
 import { useTranslation } from 'react-i18next';
 
-export const NON_ADD_TABS = [
-  'Dashboard',
-  'Diary',
-  'Library',
-  'Settings',
-] as const;
+export const NON_ADD_TABS = ['Today', 'Dashboard', 'Diary', 'Library'] as const;
 export type NonAddTabName = (typeof NON_ADD_TABS)[number];
 const ADD_TAB_ICON: AppleIcon = { sfSymbol: 'plus' };
 
@@ -76,10 +71,10 @@ const AddRedirectScreen = ({
 };
 
 // Tab screens — no Go Back (tab bar provides navigation)
+const SafeToday = withErrorBoundary(TodayScreen, 'Today');
 const SafeDashboard = withErrorBoundary(DashboardScreen, 'Dashboard');
 const SafeDiary = withErrorBoundary(DiaryScreen, 'Diary');
 const SafeLibrary = withErrorBoundary(LibraryScreen, 'Library');
-const SafeSettings = withErrorBoundary(SettingsScreen, 'Settings');
 const SafeRecipesTab = withErrorBoundary(RecipesTabScreen, 'RecipesTab');
 
 /** Whether the Recipes tab takes the Library tab's place (Settings →
@@ -134,6 +129,7 @@ function renderFallbackTabScreen({
   );
 }
 
+type TodayStackParamList = { TodayRoot: undefined };
 type DashboardStackParamList = {
   DashboardRoot: undefined;
 };
@@ -141,7 +137,6 @@ type DiaryStackParamList = {
   DiaryRoot: { selectedDate?: string } | undefined;
 };
 type LibraryStackParamList = { LibraryRoot: undefined };
-type SettingsStackParamList = { SettingsRoot: undefined };
 
 /**
  * Keeps a tab screen's content clear of the vertical bar iPhone Duo presents on
@@ -158,10 +153,10 @@ const ScreenSideInsets = ({ children }: { children: React.ReactNode }) => {
     </View>
   );
 };
+const TodayStack = createNativeStackNavigator<TodayStackParamList>();
 const DashboardStack = createNativeStackNavigator<DashboardStackParamList>();
 const DiaryStack = createNativeStackNavigator<DiaryStackParamList>();
 const LibraryStack = createNativeStackNavigator<LibraryStackParamList>();
-const SettingsStack = createNativeStackNavigator<SettingsStackParamList>();
 
 const NativeTabsOverlayContext = React.createContext<ReturnType<
   typeof useWhatsNewBannerState
@@ -193,6 +188,29 @@ function NativeTabsBannerOverlay() {
       }}
     >
       <WhatsNewBannerContent presentation="glass" state={whatsNewState} />
+    </View>
+  );
+}
+
+function TodayStackScreen() {
+  const { t } = useTranslation();
+
+  // No native header: the day's numbers are the top of this screen.
+  return (
+    <View className="flex-1">
+      <TodayStack.Navigator
+        screenOptions={{ headerShown: false }}
+        screenLayout={renderReadableWidthScreen}
+      >
+        <TodayStack.Screen
+          name="TodayRoot"
+          component={SafeToday as React.ComponentType}
+          options={{
+            title: t('navigation.today', { defaultValue: 'Today' }),
+          }}
+        />
+      </TodayStack.Navigator>
+      <NativeTabsBannerOverlay />
     </View>
   );
 }
@@ -294,37 +312,6 @@ function LibraryStackScreen() {
   );
 }
 
-function SettingsStackScreen() {
-  const { t } = useTranslation();
-  const { defaultColor } = useHeaderActionColors();
-  const textPrimary = useCSSVariable('--color-text-primary') as string;
-  const screenOptions = React.useMemo(
-    () => createIOSNativeHeaderOptions(defaultColor, textPrimary),
-    [defaultColor, textPrimary]
-  );
-
-  return (
-    <View className="flex-1">
-      <SettingsStack.Navigator
-        screenOptions={screenOptions}
-        screenLayout={renderReadableWidthScreen}
-      >
-        <SettingsStack.Screen
-          name="SettingsRoot"
-          component={SafeSettings as React.ComponentType}
-          options={{
-            title: t('navigation.settings', { defaultValue: 'Settings' }),
-            headerBackTitle: t('navigation.settings', {
-              defaultValue: 'Settings',
-            }),
-          }}
-        />
-      </SettingsStack.Navigator>
-      <NativeTabsBannerOverlay />
-    </View>
-  );
-}
-
 export function NativeTabsLayout({
   onAddPress,
   rememberActiveTab,
@@ -355,7 +342,7 @@ export function NativeTabsLayout({
       <NativeTab.Navigator
         // Start on the last active tab so toggling the Liquid Glass tab bar —
         // which swaps and remounts this navigator — keeps the user on the tab
-        // they came from. Defaults to Dashboard on a cold start.
+        // they came from. Defaults to Today on a cold start.
         initialRouteName={getLastActiveTab()}
         minimizeBehavior={minimizeBehavior}
         tabBarActiveTintColor={activeTintColor}
@@ -370,6 +357,15 @@ export function NativeTabsLayout({
           },
         }}
       >
+        <NativeTab.Screen
+          name="Today"
+          component={TodayStackScreen}
+          options={{
+            tabBarLabel: t('navigation.today', { defaultValue: 'Today' }),
+            tabBarIcon: () =>
+              ({ sfSymbol: 'bubble.left.fill' }) as unknown as AppleIcon,
+          }}
+        />
         <NativeTab.Screen
           name="Dashboard"
           component={DashboardStackScreen}
@@ -401,15 +397,6 @@ export function NativeTabsLayout({
               ({
                 sfSymbol: recipesTabOn ? 'fork.knife' : 'books.vertical.fill',
               }) as unknown as AppleIcon,
-          }}
-        />
-        <NativeTab.Screen
-          name="Settings"
-          component={SettingsStackScreen}
-          options={{
-            tabBarLabel: t('navigation.settings', { defaultValue: 'Settings' }),
-            tabBarIcon: () =>
-              ({ sfSymbol: 'gearshape.fill' }) as unknown as AppleIcon,
           }}
         />
         {/* Last on purpose: the search-role tab is the detached button at the
@@ -453,7 +440,7 @@ export function FallbackTabsLayout({
     <FallbackTab.Navigator
       // Start on the last active tab so toggling the Liquid Glass tab bar —
       // which swaps and remounts this navigator — keeps the user on the tab
-      // they came from. Defaults to Dashboard on a cold start.
+      // they came from. Defaults to Today on a cold start.
       initialRouteName={getLastActiveTab()}
       screenListeners={{
         state: (event) => {
@@ -479,6 +466,16 @@ export function FallbackTabsLayout({
         </HideableTabBar>
       )}
     >
+      <FallbackTab.Screen
+        name="Today"
+        component={SafeToday}
+        options={{
+          tabBarLabel: t('navigation.today', { defaultValue: 'Today' }),
+          tabBarAccessibilityLabel: t('navigation.today', {
+            defaultValue: 'Today',
+          }),
+        }}
+      />
       <FallbackTab.Screen
         name="Dashboard"
         component={SafeDashboard}
@@ -522,16 +519,6 @@ export function FallbackTabsLayout({
         options={{
           tabBarLabel: libraryTabLabel,
           tabBarAccessibilityLabel: libraryTabLabel,
-        }}
-      />
-      <FallbackTab.Screen
-        name="Settings"
-        component={SafeSettings}
-        options={{
-          tabBarLabel: t('navigation.settings', { defaultValue: 'Settings' }),
-          tabBarAccessibilityLabel: t('navigation.settings', {
-            defaultValue: 'Settings',
-          }),
         }}
       />
     </FallbackTab.Navigator>

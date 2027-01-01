@@ -22,6 +22,7 @@ import { FastingZoneBar } from '../components/FastingZoneBar';
 import { EatingWindowZoneBar } from '../components/EatingWindowZoneBar';
 import StatusView from '../components/StatusView';
 import FeatureOffView from '../components/FeatureOffView';
+import FastingAutoCard from '../components/FastingAutoCard';
 import FastingReport from '../components/FastingReport';
 import FastingProtocolSheet, {
   type FastingProtocolSheetRef,
@@ -518,6 +519,10 @@ const FastingDetailScreen: React.FC<Props> = ({ navigation }) => {
               </TouchableOpacity>
             </View>
 
+            <FastingAutoCard
+              onOpenSettings={() => navigation.navigate('FastingSettings')}
+            />
+
             {/* Stats row */}
             <View className="flex-row gap-3 mb-6">
               <FastingStatCard
@@ -660,6 +665,10 @@ const FastingDetailScreen: React.FC<Props> = ({ navigation }) => {
               </TouchableOpacity>
             )}
 
+            <FastingAutoCard
+              onOpenSettings={() => navigation.navigate('FastingSettings')}
+            />
+
             {/* Stats row */}
             <View className="flex-row gap-3 mb-6">
               <FastingStatCard
@@ -746,6 +755,10 @@ const FastingDetailScreen: React.FC<Props> = ({ navigation }) => {
                 {t('fastingDetail.startFast', { defaultValue: 'Start Fast' })}
               </Button>
             </View>
+
+            <FastingAutoCard
+              onOpenSettings={() => navigation.navigate('FastingSettings')}
+            />
 
             {/* Stats row (history is independent of an active fast) */}
             <View className="flex-row gap-3 mb-6">

@@ -33,7 +33,7 @@ struct Picture: Identifiable, Sendable {
         scaled(data, to: 800).map { UIImage(cgImage: $0) }
     }
 
-    private static func scaled(_ data: Data, to side: Int) -> CGImage? {
+    private nonisolated static func scaled(_ data: Data, to side: Int) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

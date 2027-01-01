@@ -16,6 +16,32 @@ struct ChatView: View {
     private var chat: ChatStore { session.chat }
 
     var body: some View {
+        conversation
+            .sheet(isPresented: $showsSettings) { SettingsView(session: session) }
+            // Only when the app is open: iOS also starts it to look for messages
+            // from the coach, and those must not count as read then.
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase == .active { Task { await session.refresh() } }
+            }
+            .onReceive(
+                NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+                    .receive(on: RunLoop.main)
+            ) { _ in
+                Task { await session.refreshToday() }
+            }
+            .onChange(of: chat.finishedTurns) {
+                readAloud()
+                Task { await session.refreshToday() }
+            }
+            .onChange(of: chat.problem) { _, problem in
+                if let problem { AccessibilityNotification.Announcement(problem).post() }
+            }
+            .onChange(of: chat.isLoggedOut) { _, loggedOut in
+                if loggedOut { model.logOut(keepingUnsent: true) }
+            }
+    }
+
+    private var conversation: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 // Fixed at the top, large text would leave no room to read.
@@ -50,28 +76,6 @@ struct ChatView: View {
                 isBusy: chat.phase == .waiting || chat.phase == .answering,
                 isReady: chat.phase == .idle, text: $draft, pictures: $pictures,
                 onSend: { send($0, pictures: $1) }, onStop: { putBack(chat.stop()) })
-        }
-        .sheet(isPresented: $showsSettings) { SettingsView(session: session) }
-        // Only when the app is open: iOS also starts it to look for messages
-        // from the coach, and those must not count as read then.
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { Task { await session.refresh() } }
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
-                .receive(on: RunLoop.main)
-        ) { _ in
-            Task { await session.refreshToday() }
-        }
-        .onChange(of: chat.finishedTurns) {
-            readAloud()
-            Task { await session.refreshToday() }
-        }
-        .onChange(of: chat.problem) { _, problem in
-            if let problem { AccessibilityNotification.Announcement(problem).post() }
-        }
-        .onChange(of: chat.isLoggedOut) { _, loggedOut in
-            if loggedOut { model.logOut(keepingUnsent: true) }
         }
     }
 

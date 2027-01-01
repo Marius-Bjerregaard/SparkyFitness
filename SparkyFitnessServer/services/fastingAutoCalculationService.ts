@@ -40,9 +40,11 @@ interface EatingEvent {
   loggedEnd?: Date;
   calories: number;
   description: string;
+  hasDinner?: boolean;
 }
 
 const MIN_FAST_DURATION_MINUTES = 600; // 10 hours minimum to classify as an intermittent fast
+const DAY_BREAK_MS = 5 * 60 * 60 * 1000; // food before 5 in the morning belongs to the evening before
 const CLOCK_SKEW_TOLERANCE_MS = 15 * 60 * 1000; // 15-minute tolerance for client-server clock drift and minute rounding
 
 export function classifyProtocol(durationMinutes: number): string {
@@ -105,7 +107,24 @@ function summarizeCluster(items: RawFoodMealPoint[]): EatingEvent {
     end,
     calories: totalCalories,
     description: primaryName,
+    hasDinner: items.some(
+      (item) => item.meal_type_name.trim().toLowerCase() === 'dinner'
+    ),
   };
+}
+
+/**
+ * Whether the last day with food had its dinner. Dinner ends the eating of a
+ * day, so the fast runs from the last food at once rather than when the eating
+ * window closes. Food added later that evening moves the start.
+ */
+function isDinnerDone(events: EatingEvent[], timezone: string): boolean {
+  const last = events.at(-1);
+  if (!last) return false;
+  const dayOf = (event: EatingEvent) =>
+    instantToDay(new Date(event.start.getTime() - DAY_BREAK_MS), timezone);
+  const lastDay = dayOf(last);
+  return events.some((event) => event.hasDinner && dayOf(event) === lastDay);
 }
 
 /**
@@ -303,7 +322,10 @@ export async function getCurrentAutoFast(
     );
 
     // If current time is inside the eating window, user is NOT fasting yet — eating window is active
-    if (now.getTime() < eatingWindowEnd.getTime()) {
+    if (
+      now.getTime() < eatingWindowEnd.getTime() &&
+      !isDinnerDone(eatingEvents, timezone)
+    ) {
       const remainingMinutes = Math.max(
         0,
         Math.floor((eatingWindowEnd.getTime() - now.getTime()) / 60000)
@@ -328,7 +350,7 @@ export async function getCurrentAutoFast(
       };
     }
 
-    // Once the eating window has closed, fasting begins from the end of today's last meal
+    // After dinner, or once the eating window has closed, fasting begins from the end of today's last meal
     const fastStartTime = lastMealToday.end;
     if (now.getTime() <= fastStartTime.getTime()) {
       return null;

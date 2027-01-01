@@ -16,7 +16,7 @@ The fasting card on the Diary then counts toward that protocol, and a new fast s
 
 | Control | What it does |
 | --- | --- |
-| **Auto-Calculate Fasting from Meals** | Reads the end of your last meal, then works out the running fast and the daily history with no start or stop press |
+| **Auto-Calculate Fasting from Meals** | Reads the end of your last meal, then works out the running fast and the daily history with no start or stop press. Once dinner is logged the fast runs from it at once, and food you add later that evening moves the start |
 | **Default Fasting Protocol** | **16:8 Leangains**, **18:6 Warrior**, **20:4 Warrior**, **Circadian Rhythm**, **Custom Fast** or **Custom Hours**. The choice sets the two hour targets below it |
 | **Target Fasting Hours** | Only for **Custom Hours**. 1 to 168 |
 | **Target Eating Hours** | Only for **Custom Hours**. 0 to 24 |

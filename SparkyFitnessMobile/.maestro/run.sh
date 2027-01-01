@@ -27,6 +27,8 @@ for flow in "$here"/[0-9]*.yaml; do
     # What could be found on the screen, in short.
     grep -oE '"(text|accessibilityText|hintText|resource-id|value)" *: *"[^"]+"' \
       "debug/$name-screen.json" | sort -u | head -80
+    # Nothing else works without the login.
+    [ "$name" = 01-login ] && break
   fi
 done
 cat flows.txt

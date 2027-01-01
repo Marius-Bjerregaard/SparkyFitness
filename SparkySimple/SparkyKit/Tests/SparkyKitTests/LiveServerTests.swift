@@ -306,6 +306,27 @@ struct LiveServerTests {
         #expect(store.messages.first?.isStopped == true)
     }
 
+    @Test func warnsWhenTheAppClosedRightAfterStop() async throws {
+        let account = try await account()
+        let api = SparkyAPI(account: account)
+        await store(account).clear()
+        let file = file()
+        let first = ChatStore(api: api, conversationID: "x", file: file)
+        await first.load()
+        first.send("svar langsomt")
+        while first.phase != .answering { try await Task.sleep(for: .milliseconds(50)) }
+        let turn = try #require(try await api.history().last?.turnID)
+        try await api.stopTurn(turn)
+        // As left behind by an app that closed before it heard from the server.
+        var memory = ChatMemory(file: file, account: account)
+        memory.doubtful = [turn]
+        let second = ChatStore(api: api, conversationID: "x", file: file)
+        await second.load()
+        #expect(second.problem?.contains("Se dagens tal") == true)
+        #expect(ChatMemory(file: file, account: account).doubtful.isEmpty)
+        first.forget()
+    }
+
     @Test func sendingAgainAtOnceIsHeldBack() async throws {
         let (store, water) = try await flakyStore(delays: [.seconds(20)])
         try await connection("lost")

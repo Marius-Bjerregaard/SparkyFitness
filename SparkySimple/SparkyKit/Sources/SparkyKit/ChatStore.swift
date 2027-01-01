@@ -134,16 +134,13 @@ public final class ChatStore {
             messages = all
             isLoaded = true
             needsReload = false
-            let warning = [Self.arrivedAfterAll, Self.maybeDone].first { $0 == problem }
+            let warnings = [Self.arrivedAfterAll, Self.maybeDone]
+            let warning = problem.flatMap { warnings.contains($0) ? $0 : nil }
             problem = nil
             next = nil
-            let hasArrived = settleDoubts(loaded)
+            let news = settleDoubts(loaded)
             if !showUnsent(loaded) { continueUnfinishedTurn(in: loaded) }
-            if phase == .idle {
-                if hasArrived { problem = Self.arrivedAfterAll } else if let warning {
-                    problem = warning
-                }
-            }
+            if phase == .idle, let told = news ?? warning { problem = told }
             return true
         } catch {
             guard phase == .idle, startedTurns == turnsBefore, !(error is CancellationError)
@@ -186,14 +183,24 @@ public final class ChatStore {
         return result
     }
 
-    /// Ends the doubt about messages that now show in the conversation. Returns
-    /// whether the person has the text of one of them and could send it again.
-    private func settleDoubts(_ loaded: [ChatMessage]) -> Bool {
-        let ended = Set(loaded.filter { $0.turnState != nil }.compactMap(\.turnID))
-        let arrived = memory.doubtful.filter(ended.contains)
-        guard !arrived.isEmpty else { return false }
-        memory.doubtful.removeAll(where: arrived.contains)
-        return memory.unsent != nil || memory.givenBack != nil
+    /// Ends the doubt about messages that now show in the conversation, and
+    /// returns what the person should know before writing one of them again.
+    private func settleDoubts(_ loaded: [ChatMessage]) -> String? {
+        let arrived = loaded.filter { message in
+            message.turnState != nil && message.turnID.map(memory.doubtful.contains) == true
+        }
+        guard !arrived.isEmpty else { return nil }
+        let ids = Set(arrived.compactMap(\.turnID))
+        memory.doubtful.removeAll(where: ids.contains)
+        if memory.unsent != nil || memory.givenBack != nil { return Self.arrivedAfterAll }
+        // A whole answer shows what it did, and so does one kept here.
+        let isUnclear = arrived.contains { message in
+            message.turnState != "complete"
+                && !memory.broken.contains {
+                    $0.turnID == message.turnID && $0.message.changes.contains(where: \.isSaved)
+                }
+        }
+        return isUnclear ? Self.maybeDone : nil
     }
 
     /// Shows a message that was on its way when the app closed.

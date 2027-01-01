@@ -221,13 +221,14 @@ final class SparkyUITests: XCTestCase {
 
     /// Everything found is printed, and only what the app itself draws fails:
     /// not the keyboard, glass and greys of the system. Text sizes are left to
-    /// the picture with large text, as the check doubts even the system's own.
+    /// the picture with large text, as that check changes the size while it
+    /// looks, and leaves the screen out of place for the others.
     private func audit(_ app: XCUIApplication, _ screen: String) throws {
-        try app.performAccessibilityAudit { issue in
+        let checks = XCUIAccessibilityAuditType.all.subtracting([.dynamicType, .textClipped])
+        try app.performAccessibilityAudit(for: checks) { issue in
             print("AUDIT \(screen):", issue.compactDescription, issue.element?.debugDescription ?? "-")
             guard let element = issue.element, element.elementType != .other else { return true }
-            return issue.auditType == .dynamicType
-                || issue.compactDescription == "Contrast nearly passed"
+            return issue.compactDescription == "Contrast nearly passed"
         }
     }
 

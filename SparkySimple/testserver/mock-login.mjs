@@ -156,7 +156,8 @@ function totp(secret) {
   return String(number % 1e6).padStart(6, "0");
 }
 
-/** Goes to an address as a browser does, and presses the button on the way. */
+/** Goes to an address on this machine as a browser does, and presses the
+ * button on the way. */
 async function browse(start) {
   const jar = new Map();
   let url = new URL(start);
@@ -166,8 +167,14 @@ async function browse(start) {
     const response = await new Promise((resolve, reject) =>
       (url.protocol === "https:" ? https : http)
         .get(
-          url,
-          { ca: cert, headers: cookies && { cookie: cookies } },
+          {
+            host: "127.0.0.1",
+            servername: "localhost",
+            port: url.port,
+            path: url.pathname + url.search,
+            ca: cert,
+            headers: { host: url.host, ...(cookies && { cookie: cookies }) },
+          },
           resolve,
         )
         .on("error", reject),

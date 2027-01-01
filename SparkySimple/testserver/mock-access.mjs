@@ -18,7 +18,8 @@ createServer((req, res) => {
   }
   if (url.pathname === "/cdn-cgi/access/callback") {
     res.writeHead(302, {
-      location: back,
+      // Always a page here: "/./" is "/", and no other host can follow it.
+      location: `/./${back.replace(/^\/+/, "")}`,
       "set-cookie": "CF_Authorization=ok; Path=/; HttpOnly",
     });
     return res.end();

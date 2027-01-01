@@ -12,6 +12,16 @@ import { createServer, request } from "node:http";
 
 const port = Number(process.env.FLAKY_PORT ?? 4023);
 const target = Number(process.env.SPARKY_TEST_PORT ?? 3910);
+const modes = [
+  "ok",
+  "lost",
+  "down",
+  "refused",
+  "busy",
+  "half",
+  "late",
+  "endless",
+];
 let mode = "ok";
 
 const openCall = `data: ${JSON.stringify({
@@ -25,8 +35,9 @@ createServer((req, res) => {
   // On a connection used before, curl sends a lost request again by itself.
   res.setHeader("connection", "close");
   if (req.url.startsWith("/_mode/")) {
-    mode = req.url.slice("/_mode/".length);
-    return res.end(mode);
+    const known = modes.find((name) => req.url === `/_mode/${name}`);
+    mode = known ?? mode;
+    return res.writeHead(known ? 200 : 404).end(known);
   }
   const posts = req.method === "POST" && req.url === "/api/chat/stream";
   const isTurn = req.url.startsWith("/api/chat/turns/");

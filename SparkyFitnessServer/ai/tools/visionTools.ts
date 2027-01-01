@@ -30,6 +30,7 @@ import {
   EstimateMealDescriptionSchema,
   ScanLabelSchema,
 } from './schemas/vision.js';
+import { optionalEntryTimeSchema } from './schemas/common.js';
 import { actorUserIdFor } from '../../db/poolManager.js';
 
 const DATA_URL_PATTERN = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i;
@@ -141,6 +142,7 @@ const LogFoodPhotoSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .describe('Calendar day (YYYY-MM-DD).'),
+  entry_time: optionalEntryTimeSchema,
   meal_name: z
     .string()
     .optional()
@@ -350,12 +352,13 @@ export function buildVisionTools(
           // Hand the structured estimate to the turn so it can be persisted
           // and logged verbatim. The model still only sees the markdown, so
           // this changes nothing about what it reads.
-          estimateSink?.set(result.estimate);
+          estimateSink?.set(result.estimate, parsed.data.entry_time);
           return {
             text: `🔬 Food Image Analysis Result:\n\n${renderFoodPhotoEstimate(result.estimate)}\n\n[Note: The interactive meal card is now displayed to the user. Summarize the detected meal and finish your response. Do NOT call sparky_analyze_food_image again in this turn.]`,
             estimate: result.estimate,
             meal_type: parsed.data.meal_type,
             entry_date: parsed.data.entry_date,
+            entry_time: parsed.data.entry_time,
           };
         } catch (error) {
           log('error', '[Vision Tool] analyzeFoodImage error:', error);
@@ -396,12 +399,13 @@ export function buildVisionTools(
               `Could not estimate the meal: ${result.error}`
             );
           }
-          estimateSink?.set(result.estimate);
+          estimateSink?.set(result.estimate, parsed.data.entry_time);
           return {
             text: `🍽️ Meal Description Estimate:\n\n${renderFoodPhotoEstimate(result.estimate)}\n\n[Note: The interactive meal card is now displayed to the user. Summarize the estimated meal and finish your response. Do NOT call sparky_estimate_meal_description again in this turn.]`,
             estimate: result.estimate,
             meal_type: parsed.data.meal_type,
             entry_date: parsed.data.entry_date,
+            entry_time: parsed.data.entry_time,
           };
         } catch (error) {
           log('error', '[Vision Tool] estimateMealDescription error:', error);
@@ -454,7 +458,7 @@ Only call this when the user explicitly asks to log the plate in a message AFTER
             {
               mode: args.save_mode === 'one_food' ? 'combined' : 'grouped',
               entry_date: args.entry_date,
-              entry_time: null,
+              entry_time: args.entry_time ?? captured.entry_time ?? null,
               meal_type: args.meal_type,
               meal_type_id: null,
               name: mealName,

@@ -153,6 +153,32 @@ describe('FoodPhotoEstimateToolUI for a described meal', () => {
     expect(screen.queryByDisplayValue('Meal')).not.toBeInTheDocument();
   });
 
+  it('logs at the time the person said they ate, which can be changed', async () => {
+    mockLogEstimate.mockResolvedValue({
+      food_entry_meal_id: null,
+      food_entry_ids: ['entry-1'],
+    });
+    const props = {
+      ...propsFor('sparky_estimate_meal_description'),
+      args: { entry_time: '18:15' },
+    } as unknown as ComponentProps<typeof FoodPhotoEstimateToolUI>;
+    const first = render(<FoodPhotoEstimateToolUI {...props} />);
+    expect(screen.getByLabelText('Time (optional)')).toHaveValue('18:15');
+    fireEvent.click(screen.getByRole('button', { name: 'Log to Diary' }));
+    await waitFor(() => expect(mockLogEstimate).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    render(<FoodPhotoEstimateToolUI {...props} />);
+    fireEvent.change(screen.getByLabelText('Time (optional)'), {
+      target: { value: '17:30' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Log to Diary' }));
+    await waitFor(() => expect(mockLogEstimate).toHaveBeenCalledTimes(2));
+    expect(
+      mockLogEstimate.mock.calls.map(([payload]) => payload.entry_time)
+    ).toEqual(['18:15', '17:30']);
+  });
+
   it('keeps "Photo estimate" as the saved photo fallback and uses "Meal" for text', async () => {
     const originalMessages = state.thread.messages;
     state.thread.messages = [

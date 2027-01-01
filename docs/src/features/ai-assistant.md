@@ -9,6 +9,8 @@ Ask for a food, a workout, a measurement or an opinion on your data in plain wor
 3. Read the answer. New entries are saved right away; before anything is replaced or deleted, choose **Allow** or **Deny** on the card.
 4. Press the trash icon to clear the thread.
 
+In the phone app the chat is on the first tab, **Today**, under the day's calories, protein and water. The chart button there opens all numbers, and the gear opens the settings.
+
 If the reply says no AI service is set, check **Settings → Developer & Integrations → AI Service** for an active provider; that is the one thing to check.
 
 ### Core AI Features

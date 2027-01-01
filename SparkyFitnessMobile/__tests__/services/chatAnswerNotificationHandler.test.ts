@@ -46,7 +46,7 @@ it('opens the thread the answer is in', async () => {
   listener(tap({ kind: 'chat-answer', coachId: 'c1', serverId: 'srv-1' }));
   await flush();
   expect(mockNavigate.mock.calls).toEqual([
-    ['Chat', { coachId: null }],
+    ['Tabs', { screen: 'Today' }],
     ['Chat', { coachId: 'c1' }],
   ]);
 });

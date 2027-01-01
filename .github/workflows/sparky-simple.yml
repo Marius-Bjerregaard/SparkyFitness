@@ -5,8 +5,8 @@ name: Sparky Simple
 on:
   push:
     paths:
-      - 'SparkySimple/**'
-      - '.github/workflows/sparky-simple.yml'
+      - "SparkySimple/**"
+      - ".github/workflows/sparky-simple.yml"
   workflow_dispatch:
 
 permissions:

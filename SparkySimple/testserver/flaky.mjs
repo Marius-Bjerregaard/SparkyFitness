@@ -5,29 +5,29 @@
 //   down     nothing gets through
 //   refused  as lost, and a proxy says 403 to anything about the answer
 //   busy     answers under way get a 503
-import { createServer, request } from 'node:http';
+import { createServer, request } from "node:http";
 
 const port = Number(process.env.FLAKY_PORT ?? 4023);
 const target = Number(process.env.SPARKY_TEST_PORT ?? 3910);
-let mode = 'ok';
+let mode = "ok";
 
 createServer((req, res) => {
   // On a connection used before, curl sends a lost request again by itself.
-  res.setHeader('connection', 'close');
-  if (req.url.startsWith('/_mode/')) {
-    mode = req.url.slice('/_mode/'.length);
+  res.setHeader("connection", "close");
+  if (req.url.startsWith("/_mode/")) {
+    mode = req.url.slice("/_mode/".length);
     return res.end(mode);
   }
-  const posts = req.method === 'POST' && req.url === '/api/chat/stream';
-  const isTurn = req.url.startsWith('/api/chat/turns/');
-  if (mode === 'down') return req.socket.destroy();
-  if (mode === 'refused' && isTurn) return res.writeHead(403).end('{}');
-  if (mode === 'busy' && isTurn && req.method === 'GET')
+  const posts = req.method === "POST" && req.url === "/api/chat/stream";
+  const isTurn = req.url.startsWith("/api/chat/turns/");
+  if (mode === "down") return req.socket.destroy();
+  if (mode === "refused" && isTurn) return res.writeHead(403).end("{}");
+  if (mode === "busy" && isTurn && req.method === "GET")
     return res.writeHead(503).end();
-  const isLost = posts && (mode === 'lost' || mode === 'refused');
+  const isLost = posts && (mode === "lost" || mode === "refused");
   const onward = request(
     {
-      host: '127.0.0.1',
+      host: "127.0.0.1",
       port: target,
       path: req.url,
       method: req.method,
@@ -40,19 +40,19 @@ createServer((req, res) => {
       }
       res.writeHead(answer.statusCode, {
         ...answer.headers,
-        connection: 'close',
+        connection: "close",
       });
-      answer.on('data', (chunk) => {
+      answer.on("data", (chunk) => {
         // Cuts an answer that is under way.
-        if (mode === 'down' || mode === 'busy') {
+        if (mode === "down" || mode === "busy") {
           answer.resume();
           return req.socket.destroy();
         }
         res.write(chunk);
       });
-      answer.on('end', () => res.end());
-    }
+      answer.on("end", () => res.end());
+    },
   );
-  onward.on('error', () => req.socket.destroy());
+  onward.on("error", () => req.socket.destroy());
   req.pipe(onward);
-}).listen(port, '127.0.0.1');
+}).listen(port, "127.0.0.1");

@@ -7,6 +7,7 @@ import {
 import { randomUUID } from 'expo-crypto';
 import { fetch as expoFetch } from 'expo/fetch';
 import { AssistantChatTransport } from '@assistant-ui/react-ai-sdk';
+import { pendingHistoryTurn } from '@workspace/shared';
 import {
   getActiveServerConfig,
   proxyHeadersToRecord,
@@ -20,7 +21,6 @@ import {
   mapHistoryToInitialMessages,
 } from '../services/api/chatApi';
 import {
-  pendingHistoryTurn,
   recoverChatTurn,
   type TerminalChatTurn,
 } from '../services/api/chatTurnRecovery';

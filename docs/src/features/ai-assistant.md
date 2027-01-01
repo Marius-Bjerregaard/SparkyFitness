@@ -31,6 +31,7 @@ If the reply says no AI service is set, check **Settings → Developer & Integra
 - **Meal description**: Describe a meal in words (or dictate it on mobile) and review the estimate card before logging. See [Food Search](/features/food/food-search#describe-a-meal)
 - **Text Input**: Natural language food descriptions, questions, and commands
 - **History**: Persistent chat conversation history with session grouping
+- **Answers finish without you**: close the chat, the page or the app while Sparky is answering, and it carries on. The answer, or the reason it failed, is there when you open the chat again. Only the Stop button ends an answer early.
 - **Metadata Storage**: Stores structured data like food options, exercise suggestions within chat history
 - **Settings**: Direct access to AI service configuration
 - **Chatbot tools** (web): choose which kinds of tools the assistant may use. While Medications is turned off on the website (**Settings → Features**), its chip is left out, with one "Some features are turned off · Manage" line. Only the chip leaves: your selection stays as it was, and turning Medications off does not take the assistant's medication tools away

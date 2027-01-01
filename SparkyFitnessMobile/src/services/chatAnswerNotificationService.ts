@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
+import { chatTurnIdOf } from '@workspace/shared';
 import i18n, { ensureI18nInitialized } from '../localization/i18n';
 import {
   useAppPreferencesStore,
@@ -8,7 +9,6 @@ import {
 import { chatAnswerPreview } from '../utils/chatAnswerPreview';
 import { addLog } from './LogService';
 import { loadChatHistory, type ChatHistoryEntry } from './api/chatApi';
-import { turnIdOf } from './api/chatTurnRecovery';
 import {
   awaitedChatTurns,
   awaitedChatTurnsEpoch,
@@ -66,7 +66,7 @@ function turnOutcome(
 ): ChatAnswer | 'ended' | 'running' {
   const rows = history.flatMap((entry) => {
     const row = { role: entry.message_type, metadata: entry.metadata };
-    return turnIdOf(row) === turnId ? [entry] : [];
+    return chatTurnIdOf(row) === turnId ? [entry] : [];
   });
   for (const { metadata } of rows) {
     if (

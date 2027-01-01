@@ -2,8 +2,9 @@
 
 En lille iPhone-app til en SparkyFitness-server. Du skriver, siger eller fotograferer, hvad du har spist, og Sparky skriver det ind. Øverst står dagens kalorier, protein og vand.
 
-- Sparky spørger, før noget ændres eller slettes.
-- Du kan bede Sparky om altid at være venlig. Det gælder så også i de andre Sparky-apps.
+- Er noget blevet forkert, så skriv det, for eksempel "slet min frokost" eller "det var kun 2 dl". Sparky spørger, før noget ændres eller slettes.
+- Du kan bede Sparky om altid at være venlig. Det gælder så også på hjemmesiden og i den officielle app.
+- Under tandhjulet kan du lade Sparky skrive til dig, for eksempel om morgenen.
 - Appen henter ikke data fra Apple Health. Behold den officielle app til det.
 
 ## Det skal du bruge
@@ -14,12 +15,15 @@ En lille iPhone-app til en SparkyFitness-server. Du skriver, siger eller fotogra
 
 ## Læg den på din iPhone
 
-1. Åbn `SparkySimple.xcodeproj` i Xcode.
-2. Vælg **SparkySimple** øverst til venstre, og åbn **Signing & Capabilities**.
-3. Vælg dit eget navn under **Team**. Siger Xcode, at navnet er optaget, så ret **Bundle Identifier** til noget, kun du bruger.
-4. Slut telefonen til, vælg den øverst, og tryk på afspilknappen.
+1. Hent koden: tryk på den grønne knap **Code** øverst på GitHub-siden, vælg **Download ZIP**, og pak filen ud.
+2. Åbn `SparkySimple/SparkySimple.xcodeproj` i Xcode.
+3. Vælg **SparkySimple** øverst til venstre, og åbn **Signing & Capabilities**.
+4. Vælg dit eget navn under **Team**. Siger Xcode, at navnet er optaget, så ret **Bundle Identifier** til noget, kun du bruger.
+5. Slut telefonen til, vælg den øverst, og tryk på afspilknappen.
 
 Første gang skal du sige god for appen på telefonen under **Indstillinger → Generelt → VPN og enhedsadministration**. Med en gratis Apple-konto skal appen lægges på igen hver 7. dag.
+
+Når appen spørger efter din server, skal den have den adresse, du åbner SparkyFitness på i browseren. En adresse som `192.168.1.20:3004` virker kun hjemme. Uden for huset skal du bruge den adresse, du ellers bruger der.
 
 ## For udviklere
 

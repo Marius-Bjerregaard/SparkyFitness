@@ -14,6 +14,15 @@ enum CoachNotifier {
             .requestAuthorization(options: [.alert, .sound])
     }
 
+    /// Whether the person has said no to notifications on this iPhone.
+    static func isMuted() async -> Bool {
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().getNotificationSettings { @Sendable settings in
+                continuation.resume(returning: settings.authorizationStatus == .denied)
+            }
+        }
+    }
+
     static func scheduleNextCheck() {
         let request = BGAppRefreshTaskRequest(identifier: taskID)
         request.earliestBeginDate = .now.addingTimeInterval(30 * 60)

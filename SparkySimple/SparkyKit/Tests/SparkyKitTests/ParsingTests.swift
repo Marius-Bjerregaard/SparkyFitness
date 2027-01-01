@@ -177,6 +177,19 @@ import Testing
     }
 }
 
+@Suite struct DanishProblemTests {
+    @Test(arguments: [
+        ("Your credit balance is too low to access the API.", "ikke flere penge"),
+        ("invalid x-api-key", "godtager ikke nøglen"),
+        ("Rate limit reached for model", "for travlt"),
+        ("The AI service could not complete the request.", "svarede ikke rigtigt"),
+        ("Model requires a privacy setting.", "Model requires a privacy setting."),
+    ])
+    func explains(english: String, danish: String) {
+        #expect(DanishProblem.answer(english).contains(danish))
+    }
+}
+
 @Suite struct DictationTextTests {
     @Test func keepsWhatWasSaidBeforeAPause() {
         var text = DictationText()

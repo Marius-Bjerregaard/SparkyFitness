@@ -218,7 +218,7 @@ public final class ChatStore {
         } else if last.role == .user, last.turnState == nil, let id = last.turnID {
             follow(Turn(id: id, before: messages))
         } else if last.role == .user, last.turnState == "failed" {
-            let text = Self.answerProblem(last.metadata["turnError"]?.string)
+            let text = DanishProblem.answer(last.metadata["turnError"]?.string)
             if let kept = memory.broken.last(where: { $0.turnID == last.turnID }) {
                 explain(brokenOff: kept.message)
             } else if let id = last.turnID, harmless.contains(id) {
@@ -567,7 +567,7 @@ public final class ChatStore {
             switch response.statusCode {
             case 404 where body == nil: return .notReceived
             case 410: return .reload
-            case 422: return .problem(Self.answerProblem(error), isWatched: false)
+            case 422: return .problem(DanishProblem.answer(error), isWatched: false)
             case 429: return .again
             default:
                 try SparkyAPI.check(response, data)
@@ -598,7 +598,7 @@ public final class ChatStore {
         switch reducer?.outcome {
         case .finished: return .done
         case .aborted: return .reload
-        case .failed(let text): return .problem(Self.answerProblem(text), isWatched: true)
+        case .failed(let text): return .problem(DanishProblem.answer(text), isWatched: true)
         case .running, nil: return .again
         }
     }
@@ -703,10 +703,5 @@ public final class ChatStore {
         if error is CancellationError { return }
         if error as? SparkyError == .unauthorized { isLoggedOut = true }
         problem = error.localizedDescription
-    }
-
-    private static func answerProblem(_ text: String?) -> String {
-        guard let text, !text.isEmpty else { return "Sparky kunne ikke svare. Prøv igen." }
-        return "Sparky kunne ikke svare: \(text)"
     }
 }

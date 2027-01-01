@@ -117,7 +117,7 @@ struct LiveServerTests {
         let store = await store(try await account())
         store.send("lav en fejl")
         await store.settle()
-        #expect(store.problem?.contains("Invalid API key") == true)
+        #expect(store.problem?.contains("godtager ikke nøglen") == true)
         #expect(store.phase == .idle)
         await store.load()
         #expect(store.problem != nil)

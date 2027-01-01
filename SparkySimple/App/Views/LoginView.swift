@@ -91,7 +91,12 @@ struct LoginView: View {
                 .onSubmit(connect)
                 .accessibilityLabel("Serverens adresse")
         } footer: {
-            submit("Fortsæt", isReady: !address.isEmpty, action: connect)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(
+                    "Skriv den adresse, du åbner SparkyFitness på i browseren. Står serveren derhjemme, kan det for eksempel være 192.168.1.20:3004."
+                )
+                submit("Fortsæt", isReady: !address.isEmpty, action: connect)
+            }
         }
     }
 

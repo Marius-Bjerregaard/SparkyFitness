@@ -142,7 +142,7 @@ struct ChatView: View {
                 Text(Self.greeting(at: .now))
                     .font(.largeTitle.bold())
                     .fontDesign(.rounded)
-                Text("Fortæl mig, hvad du har spist, så skriver jeg det ind for dig.")
+                Text("Fortæl mig, hvad du har spist, så skriver jeg det ind for dig. Bliver noget forkert, så sig det bare, og jeg retter det.")
                     .foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -204,7 +204,7 @@ struct ChatView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Skal jeg altid være venlig?").font(.headline)
             Text(
-                "Så skælder jeg aldrig ud, heller ikke når en dag går anderledes end planlagt. Det gælder alle steder, du skriver med Sparky."
+                "Så skælder jeg aldrig ud, heller ikke når en dag går anderledes end planlagt. Det gælder også på hjemmesiden og i den officielle app."
             )
             HStack {
                 Button("Nej tak") { session.toneAsked = true }

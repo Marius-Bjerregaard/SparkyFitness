@@ -7,6 +7,9 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var problem: String?
     @State private var asksToClear = false
+    @State private var isMuted = false
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     private static let coachDetails = [
         ("daily_outlook", "Om morgenen", "Et kort blik på dagen"),
@@ -21,7 +24,7 @@ struct SettingsView: View {
                     Section {
                         Toggle("Altid venlig", isOn: saving(coach.isKind) { try await session.setKindTone($0) })
                     } footer: {
-                        Text("Sparky skælder aldrig ud og gør dig aldrig skamfuld. Det gælder også i de andre Sparky-apps.")
+                        Text("Sparky skælder aldrig ud og gør dig aldrig skamfuld. Det gælder også på hjemmesiden og i den officielle app.")
                     }
                     Section {
                         ForEach(Self.coachDetails, id: \.0) { key, title, detail in
@@ -32,10 +35,21 @@ struct SettingsView: View {
                                 Text(detail)
                             }
                         }
+                        if isMuted, coach.featureIsOn, coach.coaches.contains(where: \.isOn) {
+                            Button("Slå notifikationer til på din iPhone") {
+                                if let url = URL(
+                                    string: UIApplication.openNotificationSettingsURLString)
+                                {
+                                    openURL(url)
+                                }
+                            }
+                        }
                     } header: {
                         Text("Sparky må skrive til mig")
                     } footer: {
-                        Text("Beskeder kan komme forsinket, når appen er lukket.")
+                        Text(
+                            "Beskederne kommer som notifikationer og står også i samtalen. De kan være forsinket, når appen er lukket."
+                        )
                     }
                 }
                 if let problem {
@@ -74,6 +88,7 @@ struct SettingsView: View {
                 }
             }
             .task { await session.refreshCoach() }
+            .task(id: scenePhase) { isMuted = await CoachNotifier.isMuted() }
         }
     }
 
@@ -88,6 +103,7 @@ struct SettingsView: View {
                     do {
                         try await save(on)
                         problem = nil
+                        isMuted = await CoachNotifier.isMuted()
                     } catch {
                         problem = error.localizedDescription
                     }

@@ -561,7 +561,7 @@ describe('fastingAutoCalculationService', () => {
   });
 
   describe('getCurrentAutoFast', () => {
-    it('returns eating window status when meal was eaten today within eating window duration', async () => {
+    it('fasts from a meal eaten today, whichever meal it was', async () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2026-10-04T12:00:00Z'));
       try {
@@ -608,8 +608,9 @@ describe('fastingAutoCalculationService', () => {
 
         const fast = await getCurrentAutoFast('user-123', 'UTC');
         expect(fast).not.toBeNull();
-        expect(fast?.is_eating_window).toBe(true);
-        expect(fast?.eating_window_remaining_minutes).toBeGreaterThan(0);
+        expect(fast?.is_eating_window).toBeUndefined();
+        expect(fast?.start_time).toBe('2026-10-04T10:00:00.000Z');
+        expect(fast?.duration_minutes).toBe(120);
         expect(fast?.start_meal_name).toBe('Breakfast');
       } finally {
         vi.useRealTimers();
@@ -927,18 +928,17 @@ describe('fastingAutoCalculationService', () => {
 
         const fast = await getCurrentAutoFast('user-123', 'UTC');
         expect(fast).not.toBeNull();
-        expect(fast?.is_eating_window).toBe(true);
+        expect(fast?.is_eating_window).toBeUndefined();
         expect(fast?.status).toBe('ACTIVE');
-        // Skewed start is clamped to server now, so elapsed minutes is 0 and full eating window remains
+        // Skewed start is clamped to server now, so elapsed minutes is 0
         expect(fast?.duration_minutes).toBe(0);
-        expect(fast?.eating_window_remaining_minutes).toBe(480);
       } finally {
         vi.useRealTimers();
       }
     });
   });
 
-  describe('after dinner', () => {
+  describe('after every meal', () => {
     const at = async (now: string, meals: [string, string][]) => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date(now));
@@ -982,16 +982,17 @@ describe('fastingAutoCalculationService', () => {
     const lunch: [string, string] = ['2026-10-04T12:00:00Z', 'lunch'];
     const dinner: [string, string] = ['2026-10-04T18:00:00Z', 'dinner'];
 
-    it('fasts from dinner at once, though the eating window is still open', async () => {
+    it('fasts from the last meal at once', async () => {
       const fast = await at('2026-10-04T18:30:00Z', [lunch, dinner]);
       expect(fast?.is_eating_window).toBeUndefined();
       expect(fast?.start_time).toBe('2026-10-04T18:00:00.000Z');
       expect(fast?.target_end_time).toBe('2026-10-05T10:00:00.000Z');
     });
 
-    it('keeps the eating window open until there is a dinner', async () => {
-      const fast = await at('2026-10-04T18:30:00Z', [lunch]);
-      expect(fast?.is_eating_window).toBe(true);
+    it('does not wait for a dinner that was never logged', async () => {
+      const fast = await at('2026-10-04T22:00:00Z', [lunch]);
+      expect(fast?.is_eating_window).toBeUndefined();
+      expect(fast?.start_time).toBe('2026-10-04T12:00:00.000Z');
     });
 
     it('starts over from anything eaten later that evening, also after midnight', async () => {
@@ -1004,13 +1005,13 @@ describe('fastingAutoCalculationService', () => {
       expect(later?.start_time).toBe('2026-10-05T00:30:00.000Z');
     });
 
-    it('opens the eating window again with the first meal of the next day', async () => {
+    it('starts over from the first meal of the next day', async () => {
       const fast = await at('2026-10-05T10:30:00Z', [
         lunch,
         dinner,
         ['2026-10-05T10:00:00Z', 'breakfast'],
       ]);
-      expect(fast?.is_eating_window).toBe(true);
+      expect(fast?.is_eating_window).toBeUndefined();
       expect(fast?.start_time).toBe('2026-10-05T10:00:00.000Z');
     });
   });

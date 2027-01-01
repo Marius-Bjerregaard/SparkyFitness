@@ -68,23 +68,27 @@ interface ThreadProps {
   welcome?: { message?: string };
   /** Shows the messages without a composer (no AI provider to answer with). */
   readOnly?: boolean;
+  /**
+   * The person pressed Stop. The runtime also cancels its run when the thread
+   * unmounts, so its own cancel can't tell stopping from leaving.
+   */
+  onStop?: () => void;
 }
 
-export const Thread: FC<ThreadProps> = ({ runtime, onClearChat, readOnly }) => {
+export const Thread: FC<ThreadProps> = ({ runtime, ...inner }) => {
   if (runtime) {
     return (
       <AssistantRuntimeProvider runtime={runtime}>
-        <ThreadInner onClearChat={onClearChat} readOnly={readOnly} />
+        <ThreadInner {...inner} />
       </AssistantRuntimeProvider>
     );
   }
-  return <ThreadInner onClearChat={onClearChat} readOnly={readOnly} />;
+  return <ThreadInner {...inner} />;
 };
 
-const ThreadInner: FC<{ onClearChat?: () => void; readOnly?: boolean }> = ({
-  onClearChat,
-  readOnly,
-}) => {
+const ThreadInner: FC<
+  Pick<ThreadProps, 'onClearChat' | 'readOnly' | 'onStop'>
+> = ({ onClearChat, readOnly, onStop }) => {
   const { t } = useTranslation();
   return (
     <ThreadPrimitive.Root
@@ -125,7 +129,7 @@ const ThreadInner: FC<{ onClearChat?: () => void; readOnly?: boolean }> = ({
                 )}
               </p>
             ) : (
-              <Composer />
+              <Composer onStop={onStop} />
             )}
           </ThreadPrimitive.ViewportFooter>
         </div>
@@ -210,7 +214,7 @@ const ThreadSuggestionItem: FC<{ prompt: string }> = ({ prompt }) => {
   );
 };
 
-const Composer: FC = () => {
+const Composer: FC<Pick<ThreadProps, 'onStop'>> = ({ onStop }) => {
   const { t, i18n } = useTranslation();
   const aui = useAui();
   const pendingApproval = useAuiState(
@@ -266,6 +270,8 @@ const Composer: FC = () => {
             className="aui-composer-input placeholder:text-muted-foreground/80 max-h-32 min-h-10 w-full resize-none bg-transparent px-1.75 py-1 text-sm outline-none"
             rows={1}
             autoFocus
+            // Escape closes the chat, which must not stop the answer.
+            cancelOnEscape={false}
             aria-label={t('thread.messageInput', 'Message input')}
           />
           <div className="aui-composer-action-wrapper relative flex items-start justify-between gap-2">
@@ -282,10 +288,10 @@ const Composer: FC = () => {
             <div className="flex flex-col items-end gap-2">
               {voiceEnabled && !running ? (
                 <VoiceInputControl {...voice} waveformRef={waveformRef}>
-                  <ComposerAction disabled={voice.busy} />
+                  <ComposerAction disabled={voice.busy} onStop={onStop} />
                 </VoiceInputControl>
               ) : (
-                <ComposerAction disabled={voice.busy} />
+                <ComposerAction disabled={voice.busy} onStop={onStop} />
               )}
             </div>
           </div>
@@ -295,7 +301,9 @@ const Composer: FC = () => {
   );
 };
 
-const ComposerAction: FC<{ disabled: boolean }> = ({ disabled }) => {
+const ComposerAction: FC<
+  { disabled: boolean } & Pick<ThreadProps, 'onStop'>
+> = ({ disabled, onStop }) => {
   const { t } = useTranslation();
   return (
     <>
@@ -315,7 +323,7 @@ const ComposerAction: FC<{ disabled: boolean }> = ({ disabled }) => {
         </ComposerPrimitive.Send>
       </AuiIf>
       <AuiIf condition={(s) => s.thread.isRunning}>
-        <ComposerPrimitive.Cancel asChild>
+        <ComposerPrimitive.Cancel asChild onClick={onStop}>
           <Button
             type="button"
             variant="default"

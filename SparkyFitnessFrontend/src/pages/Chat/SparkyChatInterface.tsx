@@ -13,14 +13,12 @@ import {
   useChatPreferencesQuery,
   useChatHistoryQuery,
 } from '@/hooks/AI/useSparkyChat';
-import {
-  AssistantChatTransport,
-  useChatRuntime,
-} from '@assistant-ui/react-ai-sdk';
+import { useChatTurn } from '@/hooks/AI/useChatTurn';
+import { useChatRuntime } from '@assistant-ui/react-ai-sdk';
 import { Thread } from '@/components/thread';
 import { useToast } from '@/hooks/use-toast';
 import { useChatToolCategories } from '@/contexts/ChatToolCategoriesContext';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useChatbotVisibility } from '@/contexts/ChatbotVisibilityContext';
 import {
   useCoachesAvailable,
@@ -34,8 +32,55 @@ import { MessagePart, ImagePart } from '@/types/Chatbot_types';
 import { type UIMessage } from 'ai';
 import { resizeImageBase64 } from '@/utils/imageResize';
 import { getChatConversationId } from '@/utils/chatConversationId';
+import { ChatTurnTransport } from '@/utils/chatTurnTransport';
 
 import { useTranslation } from 'react-i18next';
+
+interface SavedMessage {
+  id: string;
+  content: string;
+  isUser: boolean;
+  timestamp?: Date | string | null;
+  parts?: MessagePart[];
+  metadata?: unknown;
+}
+
+// Map database message history to ai@6.x UIMessage format (requires `parts` + `attachments`)
+const toUIMessages = (history: SavedMessage[]) =>
+  history.map((msg, i) => {
+    // Prioritize structured 'parts' from database if available
+    const parts: MessagePart[] =
+      msg.parts && Array.isArray(msg.parts)
+        ? msg.parts
+        : [{ type: 'text' as const, text: msg.content }];
+
+    // Reconstruct attachments for messages that have image parts so that assistant-ui can render them
+    const attachments = msg.isUser
+      ? parts
+          .filter((part): part is ImagePart => part.type === 'image')
+          .map((part, partIdx: number) => ({
+            id: `${msg.id || `history-${i}`}-attachment-${partIdx}`,
+            name: `attachment-${partIdx}.png`,
+            type: 'image' as const,
+            contentType: 'image/png',
+            content: [part],
+          }))
+      : undefined;
+
+    return {
+      id: msg.id || `history-${i}`,
+      role: msg.isUser ? ('user' as const) : ('assistant' as const),
+      content: msg.content,
+      parts,
+      metadata: savedChatMessageMetadata(
+        msg.metadata,
+        msg.id,
+        msg.timestamp ?? null
+      ),
+      attachments,
+    };
+  }) as unknown as UIMessage[];
+
 interface SparkyChatInnerProps {
   activeAIServiceSetting: {
     id: string;
@@ -46,19 +91,15 @@ interface SparkyChatInnerProps {
   coachId: string | null;
   /** No AI provider: coach messages can be read but not answered. */
   readOnly: boolean;
-  history: Array<{
-    id: string;
-    content: string;
-    isUser: boolean;
-    timestamp?: Date | string | null;
-    parts?: MessagePart[];
-    metadata?: unknown;
-  }>;
+  history: SavedMessage[];
+  /** Reads the history again. Rejects when it can't be read. */
+  loadHistory: () => Promise<SavedMessage[]>;
 }
 
 const SparkyChatInner = ({
   activeAIServiceSetting,
   history,
+  loadHistory,
   onClearChat,
   coachId,
   readOnly,
@@ -99,47 +140,42 @@ const SparkyChatInner = ({
     setActiveService,
   ]);
 
-  // Map database message history to ai@6.x UIMessage format (requires `parts` + `attachments`)
-  const initialMessages = history.map((msg, i) => {
-    // Prioritize structured 'parts' from database if available
-    const parts: MessagePart[] =
-      msg.parts && Array.isArray(msg.parts)
-        ? msg.parts
-        : [{ type: 'text' as const, text: msg.content }];
+  const settle = useCallback(() => {
+    // Invalidate queries to refresh diary nutrition and check-ins in real-time
+    invalidateDiary();
+    invalidateChat();
+    void queryClient.invalidateQueries({ queryKey: ['foodAssistant'] });
+  }, [invalidateDiary, invalidateChat, queryClient]);
 
-    // Reconstruct attachments for messages that have image parts so that assistant-ui can render them
-    const attachments = msg.isUser
-      ? parts
-          .filter((part): part is ImagePart => part.type === 'image')
-          .map((part, partIdx: number) => ({
-            id: `${msg.id || `history-${i}`}-attachment-${partIdx}`,
-            name: `attachment-${partIdx}.png`,
-            type: 'image' as const,
-            contentType: 'image/png',
-            content: [part],
-          }))
-      : undefined;
+  const showError = useCallback(
+    (description: string) =>
+      toast({
+        title: t('chat.sparkyChatInterface.chatError', 'Chat Error'),
+        description,
+        variant: 'destructive',
+      }),
+    [t, toast]
+  );
 
-    return {
-      id: msg.id || `history-${i}`,
-      role: msg.isUser ? ('user' as const) : ('assistant' as const),
-      content: msg.content,
-      parts,
-      metadata: savedChatMessageMetadata(
-        msg.metadata,
-        msg.id,
-        msg.timestamp ?? null
-      ),
-      attachments,
-    };
-  }) as unknown as NonNullable<
-    Parameters<typeof useChatRuntime>[0]
-  >['messages'];
+  const [initialMessages] = useState(() => toUIMessages(history));
+  const { turn, stop } = useChatTurn(
+    initialMessages,
+    settle,
+    useCallback(
+      () => showError(t('chat.sparkyChatInterface.stopFailed')),
+      [showError, t]
+    )
+  );
 
   const runtime = useChatRuntime({
     joinStrategy: 'none',
     sendAutomaticallyWhen: chatApprovalResponsesReady,
-    transport: new AssistantChatTransport({
+    transport: new ChatTurnTransport({
+      turn,
+      texts: {
+        notSent: t('chat.sparkyChatInterface.notSent'),
+        unreachable: t('chat.sparkyChatInterface.unreachable'),
+      },
       api: '/api/chat/stream',
       body: {
         approvals: true,
@@ -201,25 +237,35 @@ const SparkyChatInner = ({
       },
     }),
     messages: initialMessages,
-    onFinish: () => {
-      // Invalidate queries to refresh diary nutrition and check-ins in real-time
-      invalidateDiary();
-      invalidateChat();
-      void queryClient.invalidateQueries({ queryKey: ['foodAssistant'] });
-    },
+    onFinish: settle,
     onError: (error) => {
-      toast({
-        title: t('chat.sparkyChatInterface.chatError', 'Chat Error'),
-        description:
-          error.message ||
+      // A turn that failed while the chat was closed shows its error under the
+      // message. A toast as well would come back each time the chat is opened.
+      if (!turn.sent) return;
+      showError(
+        error.message ||
           t(
             'chat.sparkyChatInterface.failedToProcessMessagePlease',
             'Failed to process message. Please check your AI service settings.'
-          ),
-        variant: 'destructive',
-      });
+          )
+      );
     },
   });
+
+  // An answer that was saved while nobody was connected comes from the history.
+  // Replaced in place: a remount would drop a half-written message.
+  useEffect(() => {
+    turn.onReload(async () => {
+      const messages = toUIMessages(await loadHistory());
+      runtime.thread.importExternalState({
+        headId: messages.at(-1)?.id ?? null,
+        messages: messages.map((message, i) => ({
+          parentId: messages[i - 1]?.id ?? null,
+          message,
+        })),
+      });
+    });
+  }, [turn, runtime, loadHistory]);
 
   return (
     <div className="flex flex-col h-full bg-background">
@@ -241,6 +287,7 @@ const SparkyChatInner = ({
           runtime={runtime}
           onClearChat={onClearChat}
           readOnly={readOnly}
+          onStop={stop}
         />
       </div>
     </div>
@@ -257,13 +304,24 @@ const SparkyChatInterface = ({ onClearChat }: { onClearChat?: () => void }) => {
     useActiveAIService(!!user);
   const { data: preferences, isLoading: isPrefsLoading } =
     useChatPreferencesQuery();
-  const { data: history, isLoading: isHistoryLoading } = useChatHistoryQuery(
+  const {
+    data: history,
+    isFetchedAfterMount: isHistoryFresh,
+    refetch,
+  } = useChatHistoryQuery(
     preferences?.auto_clear_history || 'never',
     !!user,
     coachId
   );
 
-  if (isActiveServiceLoading || isPrefsLoading || isHistoryLoading) {
+  const loadHistory = useCallback(
+    async () => (await refetch({ throwOnError: true })).data ?? [],
+    [refetch]
+  );
+
+  // The thread takes its messages when it mounts, so a cached history won't do:
+  // it can lack a message sent, or an answer finished, since it was read.
+  if (isActiveServiceLoading || isPrefsLoading || (user && !isHistoryFresh)) {
     return (
       <div className="flex h-full items-center justify-center p-8">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
@@ -278,6 +336,7 @@ const SparkyChatInterface = ({ onClearChat }: { onClearChat?: () => void }) => {
       readOnly={!activeAIServiceSetting}
       activeAIServiceSetting={activeAIServiceSetting || null}
       history={history || []}
+      loadHistory={loadHistory}
       onClearChat={onClearChat}
     />
   );

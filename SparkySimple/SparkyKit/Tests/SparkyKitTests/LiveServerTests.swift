@@ -281,18 +281,17 @@ struct LiveServerTests {
 
     @Test func stoppingAfterTheAnswerWasLostNeverLogsTwice() async throws {
         let (store, water) = try await flakyStore(delays: [.seconds(20)])
-        store.send("Jeg har drukket vand")
-        try await Task.sleep(for: .milliseconds(30))
         try await connection("lost")
+        store.send("Jeg har drukket vand")
         try await Task.sleep(for: .seconds(2))
-        try await connection("ok")
-        let draft = store.stop()
-        try await Task.sleep(for: .seconds(1))
-        if let draft { store.send(draft.text) }
-        await store.settle()
-        try await Task.sleep(for: .seconds(1))
         #expect(try await water() == 500)
-        try await connection("ok")
+        let draft = try #require(store.stop())
+        try await Task.sleep(for: .seconds(1))
+        // By now the answer is here, and the person is told.
+        #expect(store.problem?.contains("nåede frem") == true)
+        #expect(store.messages.map(\.role) == [.user, .assistant])
+        #expect(draft.text == "Jeg har drukket vand")
+        #expect(try await water() == 500)
     }
 
     @Test func stoppingWithoutAConnectionNeverLogsTwice() async throws {

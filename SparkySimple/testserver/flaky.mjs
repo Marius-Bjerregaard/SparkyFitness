@@ -1,9 +1,9 @@
 // A bad connection: passes requests on to the test server, and can be told to
 // lose them. GET /_mode/<mode> chooses:
 //   ok       everything works
-//   lost     the server gets the request, but the answer never comes back
+//   lost     the server gets the chat message, but the answer never comes back
 //   down     nothing gets through
-//   refused  the next chat message is lost as above, and then a proxy says 403
+//   refused  as lost, and a proxy says 403 to anything about the answer
 //   busy     answers under way get a 503
 import { createServer, request } from 'node:http';
 
@@ -24,7 +24,7 @@ createServer((req, res) => {
   if (mode === 'refused' && isTurn) return res.writeHead(403).end('{}');
   if (mode === 'busy' && isTurn && req.method === 'GET')
     return res.writeHead(503).end();
-  const isLost = mode === 'lost' || (mode === 'refused' && posts);
+  const isLost = posts && (mode === 'lost' || mode === 'refused');
   const onward = request(
     {
       host: '127.0.0.1',

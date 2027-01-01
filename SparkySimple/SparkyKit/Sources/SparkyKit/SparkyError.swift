@@ -16,6 +16,8 @@ public enum SparkyError: Error, Equatable, LocalizedError {
     case ssoNotLinked
     case ssoNoAccount
     case tooManyAttempts
+    case behindAccess
+    case accessRefused
     case server(status: Int, message: String?)
 
     /// The code a failed sign-in with a provider comes back with. Anyone can
@@ -62,6 +64,10 @@ public enum SparkyError: Error, Equatable, LocalizedError {
             "Der er ingen SparkyFitness-konto til det login, og nye konti er slået fra."
         case .tooManyAttempts:
             "Det gik lidt for hurtigt for serveren. Vent et øjeblik, og prøv igen."
+        case .behindAccess:
+            "Din server er beskyttet af Cloudflare Access. Log ud og ind igen for at give appen en nøgle."
+        case .accessRefused:
+            "Cloudflare Access afviser appens nøgle. Den kan være udløbet eller mangle adgang til din server."
         case .server(let status, let message):
             message.map { "Serveren svarede: \($0)" } ?? "Serveren svarede med fejl \(status)."
         }

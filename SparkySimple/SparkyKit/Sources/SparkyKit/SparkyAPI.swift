@@ -8,11 +8,13 @@ public struct Account: Codable, Sendable, Equatable {
     public var server: URL
     public var token: String
     public var name: String?
+    public var access: AccessKey?
 
-    public init(server: URL, token: String, name: String? = nil) {
+    public init(server: URL, token: String, name: String? = nil, access: AccessKey? = nil) {
         self.server = server
         self.token = token
         self.name = name
+        self.access = access
     }
 }
 
@@ -21,9 +23,9 @@ public struct SparkyAPI: Sendable {
     public let account: Account
     let http: HTTPClient
 
-    public init(account: Account, http: HTTPClient = HTTPClient()) {
+    public init(account: Account, http: HTTPClient? = nil) {
         self.account = account
-        self.http = http
+        self.http = http ?? HTTPClient(access: account.access)
     }
 
     static func request(

@@ -8,6 +8,8 @@ struct LoginView: View {
 
     private enum Step {
         case server
+        /// Cloudflare Access stands in front of the server.
+        case access
         case login(ServerInfo)
         case code(ServerInfo, TwoFactorChallenge)
     }
@@ -23,7 +25,9 @@ struct LoginView: View {
     @State private var problem: String?
     @State private var isWorking = false
 
-    private let client = LoginClient()
+    @State private var client = LoginClient()
+    @State private var accessID = ""
+    @State private var accessSecret = ""
 
     var body: some View {
         NavigationStack {
@@ -43,6 +47,7 @@ struct LoginView: View {
                 }
                 switch step {
                 case .server: serverStep
+                case .access: accessStep
                 case .login(let server): loginStep(server)
                 case .code(let server, let challenge): codeStep(server, challenge)
                 }
@@ -72,6 +77,7 @@ struct LoginView: View {
     private var intro: String {
         switch step {
         case .server: "Hvor bor din SparkyFitness-server?"
+        case .access: "Din server er beskyttet af Cloudflare Access. Giv appen en nøgle, så den kan komme ind."
         case .login: "Log ind, som du plejer."
         case .code:
             codeMethod == .email
@@ -96,6 +102,25 @@ struct LoginView: View {
                     "Skriv den adresse, du åbner SparkyFitness på i browseren. Står serveren derhjemme, kan det for eksempel være 192.168.1.20:3004."
                 )
                 submit("Fortsæt", isReady: !address.isEmpty, action: connect)
+            }
+        }
+    }
+
+    private var accessStep: some View {
+        Section {
+            TextField("Client ID", text: $accessID)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            SecureField("Client Secret", text: $accessSecret)
+        } footer: {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(
+                    "Lav nøglen i Cloudflare under Zero Trust → Access controls → Service credentials → Service Tokens. Giv den derefter adgang: Åbn din SparkyFitness-app under Access, og tilføj en politik med handlingen Service Auth, hvor du vælger nøglen."
+                )
+                Text("Nøglen gemmes kun på din iPhone.")
+                submit(
+                    "Fortsæt", isReady: !accessID.isEmpty && !accessSecret.isEmpty,
+                    action: connectWithKey)
             }
         }
     }
@@ -195,7 +220,31 @@ struct LoginView: View {
     // MARK: Actions
 
     private func connect() {
-        work { step = .login(try await client.connect(to: address)) }
+        work {
+            let host = LoginClient.serverURL(from: address)?.host()?.lowercased()
+            let key = AccountStorage.accessKey.flatMap { $0.host == host ? $0 : nil }
+            client = LoginClient(access: key)
+            do { step = .login(try await client.connect(to: address)) } catch SparkyError.behindAccess {
+                step = .access
+            } catch SparkyError.accessRefused {
+                step = .access
+                throw SparkyError.accessRefused
+            }
+        }
+    }
+
+    private func connectWithKey() {
+        work {
+            guard let host = LoginClient.serverURL(from: address)?.host(),
+                let key = AccessKey(host: host, id: accessID, secret: accessSecret)
+            else { throw SparkyError.accessRefused }
+            let client = LoginClient(access: key)
+            let server = try await client.connect(to: address)
+            AccountStorage.accessKey = key
+            (accessID, accessSecret) = ("", "")
+            self.client = client
+            step = .login(server)
+        }
     }
 
     private func logInWithEmail(_ server: ServerInfo) {

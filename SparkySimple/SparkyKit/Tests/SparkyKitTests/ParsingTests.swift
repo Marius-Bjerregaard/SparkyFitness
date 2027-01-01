@@ -3,6 +3,10 @@ import Testing
 
 @testable import SparkyKit
 
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+
 @Suite struct EventStreamParserTests {
     @Test func readsEventsCutAnywhere() {
         let text = ": keep-alive\r\n\r\ndata: {\"a\":\"æø\"}\r\n\r\ndata: [DONE]\n\n"
@@ -410,5 +414,34 @@ struct FastTests {
         let call = try #require(ToolCall(part))
         #expect(call.kind == .estimate(calories: 520))
         #expect(call.status == .done)
+    }
+}
+
+struct AccessKeyTests {
+    private let key = AccessKey(host: "Sparky.example.com", id: "a.access", secret: "s")
+
+    private func header(_ url: String) -> String? {
+        var request = URLRequest(url: URL(string: url)!)
+        // As on a redirect, which brings along what was sent before.
+        request.setValue("old", forHTTPHeaderField: AccessKey.secretHeader)
+        return AccessKey.sign(request, with: key).value(forHTTPHeaderField: AccessKey.secretHeader)
+    }
+
+    @Test func goesToItsOwnServerAlone() {
+        #expect(header("https://sparky.example.com/api") == "s")
+        #expect(header("http://sparky.example.com/api") == nil)
+        #expect(header("https://example.com/api") == nil)
+        #expect(header("https://sparky.example.com.evil.dk/") == nil)
+    }
+
+    @Test func knowsTheLoginPage() {
+        #expect(AccessKey.isLogin(URL(string: "https://team.cloudflareaccess.com/cdn-cgi/access/login/x")))
+        #expect(!AccessKey.isLogin(URL(string: "https://cloudflareaccess.com.evil.dk/")))
+        #expect(!AccessKey.isLogin(URL(string: "https://sparky.example.com/login")))
+    }
+
+    @Test func readsALoginFromBeforeTheKey() throws {
+        let old = #"{"server":"https://sparky.example.com","token":"t"}"#
+        #expect(try JSONDecoder().decode(Account.self, from: Data(old.utf8)).access == nil)
     }
 }

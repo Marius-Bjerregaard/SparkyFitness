@@ -27,6 +27,16 @@ Første gang skal du sige god for appen på telefonen under **Indstillinger → 
 
 Når appen spørger efter din server, skal den have den adresse, du åbner SparkyFitness på i browseren. En adresse som `192.168.1.20:3004` virker kun hjemme. Uden for huset skal du bruge den adresse, du ellers bruger der.
 
+## Bag Cloudflare Access
+
+Er din server beskyttet af Cloudflare Access, beder appen om en nøgle første gang. Den laver du én gang i Cloudflare:
+
+1. Gå til **Zero Trust → Access controls → Service credentials → Service Tokens**, og vælg **Create Service Token**. Kopiér **Client ID** og **Client Secret** med det samme, for Cloudflare viser kun den sidste én gang.
+2. Åbn din SparkyFitness-app under **Access controls → Applications**, og tilføj en politik med handlingen **Service Auth**. Vælg **Service Token** under **Include**, og vælg nøglen. Behold den politik, du selv logger ind med.
+3. Skriv de to koder i appen.
+
+Logger du ind med Pocket ID eller en anden udbyder, åbner appen en browser. Den kan bede dig logge ind hos Cloudflare først og derefter hos udbyderen. Nøglen bliver på telefonen og sendes kun til din egen server.
+
 ## For udviklere
 
 - `App/` er skærmene, og `SparkyKit/` er alt det andet: login, samtalen og dagens tal.

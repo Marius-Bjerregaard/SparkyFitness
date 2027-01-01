@@ -4,7 +4,7 @@ extension SparkyAPI {
     public func logOut() async {
         // The server refuses to end a session for an address it does not trust.
         guard
-            let server = try? await LoginClient(http: http)
+            let server = try? await LoginClient(access: account.access)
                 .connect(to: account.server.absoluteString),
             let request = try? Self.request(
                 "POST", "/api/auth/sign-out", server: account.server, body: [:],

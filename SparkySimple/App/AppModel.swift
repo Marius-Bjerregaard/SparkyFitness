@@ -13,6 +13,7 @@ final class AppModel {
             let environment = ProcessInfo.processInfo.environment
             if environment["SPARKY_UI_TEST"] != nil {
                 AccountStorage.delete()
+                AccountStorage.accessKey = nil
                 try? FileManager.default.removeItem(at: Session.chatFile)
                 UserDefaults.standard.removePersistentDomain(
                     forName: Bundle.main.bundleIdentifier ?? "")
@@ -50,6 +51,7 @@ final class AppModel {
         guard let session else { return }
         if !keepingUnsent {
             session.chat.forget()
+            AccountStorage.accessKey = nil
             UserDefaults.standard.removeObject(forKey: Session.draftKey)
         }
         self.session = nil

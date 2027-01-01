@@ -129,6 +129,24 @@ final class SparkyUITests: XCTestCase {
         picture("15-ingen-ai")
     }
 
+    func test9LogInBehindCloudflareAccess() throws {
+        let app = try launch(loggedIn: false)
+        let address = app.textFields["Serverens adresse"]
+        XCTAssertTrue(address.waitForExistence(timeout: 20))
+        address.tap()
+        address.typeText("127.0.0.1:4024")
+        app.buttons["Fortsæt"].tap()
+        let id = app.textFields["Client ID"]
+        XCTAssertTrue(id.waitForExistence(timeout: 20))
+        picture("14-cloudflare-access")
+        id.tap()
+        id.typeText("app.access")
+        app.secureTextFields["Client Secret"].tap()
+        app.secureTextFields["Client Secret"].typeText("cfast_secret")
+        app.buttons["Fortsæt"].tap()
+        XCTAssertTrue(app.buttons["Log ind med Prøve-ID"].waitForExistence(timeout: 20))
+    }
+
     func test9LogInWithAMailedCode() throws {
         let app = try launch(loggedIn: false)
         findServer(in: app)

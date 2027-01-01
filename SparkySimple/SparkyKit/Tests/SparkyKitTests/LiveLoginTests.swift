@@ -75,4 +75,63 @@ struct LiveLoginTests {
             try await client.verify(code: code, method: .email, for: old, on: server)
         }
     }
+
+    // MARK: Cloudflare Access
+
+    private static let guarded =
+        "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["MOCK_ACCESS_PORT"] ?? "4024")
+
+    @Test func asksForAKeyBehindAccess() async throws {
+        await #expect(throws: SparkyError.behindAccess) {
+            try await client.connect(to: Self.guarded)
+        }
+        let wrong = AccessKey(host: "127.0.0.1", id: "app.access", secret: "nope")
+        await #expect(throws: SparkyError.accessRefused) {
+            try await LoginClient(access: wrong).connect(to: Self.guarded)
+        }
+    }
+
+    @Test @MainActor func worksBehindAccess() async throws {
+        let key = try #require(
+            AccessKey(
+                host: "127.0.0.1", id: "CF-Access-Client-Id: app.access",
+                secret: " CF-Access-Client-Secret: cfast_secret\n"))
+        let client = LoginClient(access: key)
+        let server = try await client.connect(to: Self.guarded)
+        let result = try await client.logIn(
+            email: "test@example.com", password: "Testpass123!", on: server)
+        guard case .loggedIn(let account) = result else { throw SparkyError.wrongLogin }
+        #expect(account.access == key)
+        // As the phone keeps it between visits.
+        let kept = try JSONDecoder().decode(Account.self, from: JSONEncoder().encode(account))
+        _ = try await SparkyAPI(account: kept).today()
+
+        // A key that stops working is not a login that ended, and the message
+        // stays on the phone.
+        var old = kept
+        old.access = AccessKey(host: "127.0.0.1", id: "app.access", secret: "old")
+        let store = ChatStore(
+            api: SparkyAPI(account: old), conversationID: UUID().uuidString,
+            retryDelays: [.milliseconds(100)])
+        store.send("Jeg har drukket vand")
+        await store.settle()
+        #expect(!store.isLoggedOut)
+        #expect(store.canTakeBack)
+        #expect(store.problem == SparkyError.accessRefused.localizedDescription)
+        old.access = nil
+        await #expect(throws: SparkyError.behindAccess) {
+            try await SparkyAPI(account: old).today()
+        }
+
+        let provider = try #require(server.providers.first)
+        let page = try await client.singleSignOnURL(provider: provider, on: server)
+        let end = try await ask("browse", page.absoluteString)
+        let sso = try await client.finishSingleSignOn(
+            callback: #require(URL(string: end)), on: server)
+        _ = try await SparkyAPI(account: sso).today()
+        await SparkyAPI(account: sso).logOut()
+        await #expect(throws: SparkyError.unauthorized) {
+            try await SparkyAPI(account: sso).today()
+        }
+    }
 }

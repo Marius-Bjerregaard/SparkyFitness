@@ -31,6 +31,9 @@ echo $! >"$dir/mock.pid"
 SPARKY_TEST_PORT="$port" node "$here/flaky.mjs" >"$dir/flaky.log" 2>&1 &
 echo $! >"$dir/flaky.pid"
 
+SPARKY_TEST_PORT="$port" node "$here/mock-access.mjs" >"$dir/access.log" 2>&1 &
+echo $! >"$dir/access.pid"
+
 # The sign-in provider has to use https, so it gets a certificate of its own.
 login="${MOCK_LOGIN_PORT:-4020}"
 mkdir "$dir/login"

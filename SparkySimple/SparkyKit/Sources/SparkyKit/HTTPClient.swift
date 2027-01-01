@@ -8,9 +8,12 @@ import Foundation
 /// the token on the server, and health data should not lie in a cache file.
 public final class HTTPClient: Sendable {
     private let session: URLSession
-    private let streams = StreamDelegate()
+    private let streams: StreamDelegate
+    private let access: AccessKey?
 
-    public init() {
+    public init(access: AccessKey? = nil) {
+        self.access = access
+        streams = StreamDelegate(access: access)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
@@ -32,6 +35,7 @@ public final class HTTPClient: Sendable {
     func stream(
         for request: URLRequest
     ) async throws -> (HTTPURLResponse, AsyncThrowingStream<Data, any Error>) {
+        let request = AccessKey.sign(request, with: access)
         let task = session.dataTask(with: request)
         let chunks = AsyncThrowingStream<Data, any Error> { continuation in
             continuation.onTermination = { _ in task.cancel() }
@@ -45,6 +49,10 @@ public final class HTTPClient: Sendable {
         } onCancel: {
             task.cancel()
         }
+        do { try AccessKey.check(response, to: request) } catch {
+            task.cancel()
+            throw error
+        }
         return (response, chunks)
     }
 }
@@ -55,8 +63,11 @@ private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked
         var response: CheckedContinuation<HTTPURLResponse, any Error>?
     }
 
+    private let access: AccessKey?
     private let lock = NSLock()
     private var entries: [Int: Entry] = [:]
+
+    init(access: AccessKey?) { self.access = access }
 
     func register(
         _ task: URLSessionTask, chunks: AsyncThrowingStream<Data, any Error>.Continuation
@@ -91,6 +102,15 @@ private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked
         }
         waiting?.resume(returning: response)
         completionHandler(.allow)
+    }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(
+            AccessKey.isLogin(request.url) ? nil : AccessKey.sign(request, with: access))
     }
 
     func urlSession(

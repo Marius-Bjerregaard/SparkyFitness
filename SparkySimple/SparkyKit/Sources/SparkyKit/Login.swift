@@ -35,9 +35,12 @@ public struct LoginClient: Sendable {
     public static let callbackScheme = "sparkyfitnessmobile"
 
     private let http: HTTPClient
+    private let access: AccessKey?
 
-    public init(http: HTTPClient = HTTPClient()) {
-        self.http = http
+    /// With a key when the server is behind Cloudflare Access.
+    public init(access: AccessKey? = nil) {
+        self.access = access
+        http = HTTPClient(access: access)
     }
 
     /// Reads what a person typed as a server address. A home network address
@@ -112,11 +115,12 @@ public struct LoginClient: Sendable {
         )
     }
 
-    private static func account(in body: JSONValue, on server: ServerInfo) -> Account? {
+    private func account(in body: JSONValue, on server: ServerInfo) -> Account? {
         guard let token = (body["token"] ?? body["session"]?["token"])?.string else { return nil }
         let user = body["user"]
         return Account(
-            server: server.url, token: token, name: (user?["email"] ?? user?["name"])?.string)
+            server: server.url, token: token, name: (user?["email"] ?? user?["name"])?.string,
+            access: access)
     }
 
     // MARK: E-mail and password
@@ -132,7 +136,7 @@ public struct LoginClient: Sendable {
         } catch SparkyError.unauthorized {
             throw SparkyError.wrongLogin
         }
-        if let account = Self.account(in: result.body, on: server) { return .loggedIn(account) }
+        if let account = account(in: result.body, on: server) { return .loggedIn(account) }
         guard result.body["twoFactorRedirect"]?.bool == true else {
             throw SparkyError.notASparkyServer
         }
@@ -157,7 +161,7 @@ public struct LoginClient: Sendable {
                 "POST", method == .app ? "/two-factor/verify-totp" : "/two-factor/verify-otp",
                 on: server, body: ["code": .string(code.filter { !$0.isWhitespace })],
                 cookies: challenge.cookies)
-            guard let account = Self.account(in: body, on: server) else {
+            guard let account = account(in: body, on: server) else {
                 throw SparkyError.wrongCode
             }
             return account
@@ -209,7 +213,7 @@ public struct LoginClient: Sendable {
         let (body, _) = try await auth(
             "GET", "/get-session", on: server,
             cookies: CookieHeader.cookies(fromSetCookie: setCookie))
-        guard let account = Self.account(in: body, on: server) else { throw SparkyError.ssoFailed }
+        guard let account = account(in: body, on: server) else { throw SparkyError.ssoFailed }
         return account
     }
 
@@ -217,7 +221,8 @@ public struct LoginClient: Sendable {
 
     public func logIn(apiKey: String, on server: ServerInfo) async throws -> Account {
         let account = Account(
-            server: server.url, token: apiKey.trimmingCharacters(in: .whitespacesAndNewlines))
+            server: server.url, token: apiKey.trimmingCharacters(in: .whitespacesAndNewlines),
+            access: access)
         do {
             _ = try await SparkyAPI(account: account, http: http).today()
         } catch SparkyError.unauthorized {

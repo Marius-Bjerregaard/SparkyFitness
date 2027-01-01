@@ -2,41 +2,6 @@ import { chatTurnIdOf, pendingChatTurnOf } from '@workspace/shared';
 
 type Message = { role: string; metadata?: unknown };
 
-<<<<<<< HEAD
-export function turnIdOf(
-  message: Message,
-  key: 'turnId' | 'pendingTurnId' = 'turnId'
-) {
-  const metadata = message.metadata;
-  if (!metadata || typeof metadata !== 'object') return;
-  const id: unknown = Reflect.get(metadata, key);
-  return typeof id === 'string' &&
-    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
-    ? id
-    : undefined;
-}
-
-function checkpointId(message: Message) {
-  if (message.role === 'assistant') return turnIdOf(message, 'pendingTurnId');
-  if (message.role !== 'user') return;
-  const metadata = message.metadata;
-  if (
-    metadata &&
-    typeof metadata === 'object' &&
-    'turnState' in metadata &&
-    (metadata.turnState === 'cancelled' || metadata.turnState === 'complete')
-  )
-    return;
-  return turnIdOf(message);
-}
-
-export function pendingHistoryTurn(messages: readonly Message[]) {
-  const last = messages.at(-1);
-  return last && checkpointId(last);
-}
-
-=======
->>>>>>> origin/feat/chat-in-background
 // The server returns 503 while a running turn exceeds its replay buffer.
 // Leave the foreground reader cancellable during the documented two-second delay.
 function waitForHistory(signal: AbortSignal) {

@@ -18,10 +18,47 @@ const slow = {
   delay: 250,
 };
 
+const estimate = {
+  meal_summary: 'Tærte med skinke',
+  overall_confidence: 'medium',
+  confidence_reason: '',
+  items: [
+    {
+      name: 'Tærte med skinke',
+      canonical_name: 'quiche',
+      portion_description: '1 stykke',
+      estimated_grams: 200,
+      preparation: 'bagt',
+      calories_kcal: 520,
+      protein_g: 21,
+      carbs_g: 34,
+      fat_g: 33,
+      fiber_g: 2,
+      sugar_g: 4,
+      saturated_fat_g: 15,
+      polyunsaturated_fat_g: 3,
+      monounsaturated_fat_g: 11,
+      trans_fat_g: 0,
+      cholesterol_mg: 190,
+      sodium_mg: 780,
+      potassium_mg: 280,
+      calcium_mg: 210,
+      iron_mg: 2,
+      vitamin_a_mcg: 180,
+      vitamin_c_mg: 1,
+      item_confidence: 'medium',
+      assumptions: [],
+    },
+  ],
+};
+
 function answer(messages) {
   // The server first asks which topics a message is about, to pick its tools.
   if (textOf(messages[0]?.content).includes('Available domains:'))
     return { text: 'food, goals' };
+  // The server asks for the nutrition of a described meal on its own.
+  if (messages.some((m) => textOf(m.content).includes('User description:')))
+    return { text: JSON.stringify(estimate) };
   const last = messages.at(-1);
   const lastUser = messages.findLastIndex((m) => m.role === 'user');
   const user = messages[lastUser];
@@ -95,6 +132,20 @@ function answer(messages) {
             entry_date: today(),
             ...(time && { entry_time: `${time[1]}:${time[2]}` }),
             estimate_confidence: 'medium',
+          },
+        };
+  }
+  if (asked.includes('tærte')) {
+    const time = asked.match(/kl\. (\d\d):(\d\d)/);
+    return afterTool
+      ? { text: 'Her er et bud på tærten.' }
+      : {
+          tool: 'sparky_estimate_meal_description',
+          args: {
+            description: 'Et stykke tærte med skinke',
+            meal_type: 'lunch',
+            entry_date: today(),
+            ...(time && { entry_time: `${time[1]}:${time[2]}` }),
           },
         };
   }

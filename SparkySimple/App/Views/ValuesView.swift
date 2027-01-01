@@ -19,7 +19,7 @@ struct ValuesView: View {
         NavigationStack {
             List {
                 if let problem {
-                    Section { Text(problem).foregroundStyle(.secondary) }
+                    Section { Text(problem).foregroundStyle(.quiet) }
                 }
                 if let log { logged(log) }
                 if let series { values(series) }
@@ -131,7 +131,7 @@ struct ValuesView: View {
         if series.isEmpty {
             Section {
                 Text("Når du har skrevet noget ind, kan du følge det her.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
     }
@@ -149,7 +149,7 @@ private struct ValueRow: View {
                     if latest.day != day {
                         Text(latest.date, format: .dateTime.day().month())
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                 }
                 Spacer()
@@ -166,7 +166,7 @@ private struct ValueRow: View {
                     .accessibilityHidden(true)
                 }
                 Text(series.value.text(latest.value))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .monospacedDigit()
             }
             .accessibilityElement(children: .combine)
@@ -182,9 +182,15 @@ private struct ValueView: View {
     @State private var days = 30
     @State private var problem: String?
 
+    /// Whole days up to and with today.
+    private var period: ClosedRange<Date> {
+        let today = Calendar.current.startOfDay(for: .now)
+        let start = Calendar.current.date(byAdding: .day, value: 1 - days, to: today) ?? today
+        return start...(Calendar.current.date(byAdding: .day, value: 1, to: today) ?? .now)
+    }
+
     private var shown: Series {
-        let start = Calendar.current.date(byAdding: .day, value: 1 - days, to: .now) ?? .now
-        let first = Day.text(start)
+        let first = Day.text(period.lowerBound)
         return Series(value: value, points: recent.points.filter { $0.day >= first })
     }
 
@@ -201,7 +207,7 @@ private struct ValueView: View {
                 .pickerStyle(.segmented)
                 .listRowSeparator(.hidden)
                 if shown.points.isEmpty {
-                    Text("Der er ingen tal i den periode.").foregroundStyle(.secondary)
+                    Text("Der er ingen tal i den periode.").foregroundStyle(.quiet)
                 } else {
                     Chart(shown.points) { point in
                         LineMark(
@@ -214,6 +220,7 @@ private struct ValueView: View {
                         .symbolSize(shown.points.count > 60 ? 0 : 20)
                     }
                     .chartYScale(domain: .automatic(includesZero: false))
+                    .chartXScale(domain: period)
                     .chartYAxisLabel(value.unitOnAxis)
                     .frame(height: 220)
                     .padding(.vertical, 8)
@@ -221,7 +228,7 @@ private struct ValueView: View {
                 if let average = shown.average, shown.points.count > 1 {
                     LabeledContent("Gennemsnit", value: value.text(average))
                 }
-                if let problem { Text(problem).foregroundStyle(.secondary) }
+                if let problem { Text(problem).foregroundStyle(.quiet) }
             }
             Section {
                 ForEach(shown.points.reversed()) { point in

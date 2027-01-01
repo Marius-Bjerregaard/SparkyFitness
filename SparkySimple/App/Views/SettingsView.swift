@@ -83,7 +83,7 @@ struct SettingsView: View {
                     }
                 }
                 if let problem {
-                    Section { Text(problem).foregroundStyle(.secondary) }
+                    Section { Text(problem).foregroundStyle(.quiet) }
                 }
                 Section("Konto") {
                     if let name = session.api.account.name {

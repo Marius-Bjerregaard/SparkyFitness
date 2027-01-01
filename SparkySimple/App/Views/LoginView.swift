@@ -41,7 +41,7 @@ struct LoginView: View {
                             .foregroundStyle(Color.primary)
                         Text(intro)
                             .font(.body)
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(.quiet)
                     }
                     .textCase(nil)
                 }

@@ -70,7 +70,7 @@ struct ChatView: View {
                 }
                 if chat.phase == .waiting { waiting }
                 if chat.needsAIService { missingAI }
-                if let problem = chat.problem { Text(problem).foregroundStyle(.secondary) }
+                if let problem = chat.problem { Text(problem).foregroundStyle(.quiet) }
                 if chat.canRetry || chat.canTakeBack || chat.canWriteAgain { wayOut }
                 if showsToneQuestion { toneQuestion }
             }
@@ -169,7 +169,7 @@ struct ChatView: View {
                     .font(.largeTitle.bold())
                     .fontDesign(.rounded)
                 Text("Fortæl mig, hvad du har spist, så skriver jeg det ind for dig. Bliver noget forkert, så sig det bare, og jeg retter det.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             VStack(alignment: .leading, spacing: 8) {
                 suggestion("Jeg har drukket et glas vand")
@@ -197,7 +197,7 @@ struct ChatView: View {
     private var waiting: some View {
         HStack {
             ProgressView()
-            Text("Et øjeblik …").foregroundStyle(.secondary)
+            Text("Et øjeblik …").foregroundStyle(.quiet)
         }
         .accessibilityElement(children: .combine)
     }
@@ -206,7 +206,7 @@ struct ChatView: View {
         Text(
             "Din server har ingen AI sat op endnu. Log ind på hjemmesiden, og vælg en under Indstillinger. Så er jeg klar."
         )
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.quiet)
     }
 
     private var wayOut: some View {
@@ -248,7 +248,7 @@ struct ChatView: View {
                 .buttonStyle(.borderedProminent)
             }
             .controlSize(.large)
-            if let toneProblem { Text(toneProblem).foregroundStyle(.secondary) }
+            if let toneProblem { Text(toneProblem).foregroundStyle(.quiet) }
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)

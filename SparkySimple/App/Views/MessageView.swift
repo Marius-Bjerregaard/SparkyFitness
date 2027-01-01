@@ -35,10 +35,10 @@ struct MessageView: View, Equatable {
                     .background(.tint.opacity(0.16), in: .rect(cornerRadius: 20))
             }
             if message.isStopped {
-                Text("Stoppet").font(.caption).foregroundStyle(.secondary)
+                Text("Stoppet").font(.caption).foregroundStyle(.quiet)
             } else if isUnclear {
                 Text("Svaret gik i stå. Måske gemt. Se dagens tal.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.quiet)
             }
         }
         .padding(.leading, 48)
@@ -50,7 +50,7 @@ struct MessageView: View, Equatable {
             if let name = message.coachName {
                 Label(name, systemImage: "sun.max")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             ForEach(Array(message.parts.enumerated()), id: \.offset) { _, part in
                 if let text = part.text, !text.isEmpty {
@@ -102,7 +102,7 @@ private struct MarkdownView: View {
                     Text(inline(text)).font(.headline)
                 case .item(let marker, let text):
                     HStack(alignment: .firstTextBaseline) {
-                        Text(marker).foregroundStyle(.secondary)
+                        Text(marker).foregroundStyle(.quiet)
                         Text(inline(text))
                     }
                     .accessibilityElement(children: .combine)
@@ -150,10 +150,10 @@ private struct ToolCallView: View {
 
     private func line(_ text: String, icon: String, tinted: Bool = false) -> some View {
         Label {
-            Text(text).foregroundStyle(.secondary)
+            Text(text).foregroundStyle(.quiet)
         } icon: {
             Image(systemName: icon)
-                .foregroundStyle(tinted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .foregroundStyle(tinted ? AnyShapeStyle(.tint) : AnyShapeStyle(.quiet))
         }
         .font(.subheadline)
     }
@@ -180,7 +180,7 @@ private struct ToolCallView: View {
             } else {
                 Text("Ikke udført")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
         .padding()

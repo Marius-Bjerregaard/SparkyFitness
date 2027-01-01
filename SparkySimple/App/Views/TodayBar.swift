@@ -14,7 +14,7 @@ struct TodayBar: View {
                 TimelineView(.everyMinute) { context in
                     Label(fast.line(now: context.date), systemImage: "moon.stars")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
             }
         }
@@ -50,7 +50,7 @@ private struct Metric: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(amount.map { format($0.value) } ?? "–")
                     .font(.title3.weight(.semibold))
@@ -58,7 +58,7 @@ private struct Metric: View {
                     .contentTransition(.numericText())
                 Text(goal)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             .monospacedDigit()
             .lineLimit(1)
@@ -99,4 +99,9 @@ private struct Metric: View {
             calories: .init(value: 1240, goal: 2000), protein: .init(value: 82, goal: 120),
             waterML: .init(value: 900, goal: 1900)),
         fast: Fast(start: .now.addingTimeInterval(-12_000), goal: .now.addingTimeInterval(45_600)))
+}
+
+extension ShapeStyle where Self == Color {
+    /// For what matters less. The system's own grey is too faint for small text.
+    static var quiet: Color { .primary.opacity(0.66) }
 }

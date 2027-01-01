@@ -222,12 +222,21 @@ final class SparkyUITests: XCTestCase {
     /// Everything found is printed, and only what the app itself draws fails:
     /// not the keyboard, glass and greys of the system. Text sizes are left to
     /// the picture with large text, as that check changes the size while it
-    /// looks, and leaves the screen out of place for the others.
+    /// looks, and leaves the screen out of place for the others. A message
+    /// scrolled in behind the numbers at the top is measured against them.
     private func audit(_ app: XCUIApplication, _ screen: String) throws {
         let checks = XCUIAccessibilityAuditType.all.subtracting([.dynamicType, .textClipped])
+        let numbers = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'Kalorier'")).firstMatch
+        let top = numbers.exists ? numbers.frame.maxY + 20 : 0
         try app.performAccessibilityAudit(for: checks) { issue in
             print("AUDIT \(screen):", issue.compactDescription, issue.element?.debugDescription ?? "-")
             guard let element = issue.element, element.elementType != .other else { return true }
+            if element.frame.minY < top {
+                let message = app.scrollViews.staticTexts
+                    .matching(NSPredicate(format: "label == %@", element.label)).firstMatch
+                if message.exists { return true }
+            }
             return issue.compactDescription == "Contrast nearly passed"
         }
     }
@@ -333,10 +342,14 @@ final class SparkyUITests: XCTestCase {
         let app = try launch(dark: true, extra: [
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
         ])
-        see("Kalorier", in: app)
         see("havregrød", in: app)
         sleep(3)
         picture("10-stor-tekst")
+        // The numbers of the day are above the conversation at this size.
+        app.buttons["Alle tal"].tap()
+        see("Spist", in: app)
+        sleep(2)
+        picture("17-alle-tal-stor-tekst")
         app.terminate()
         let normal = try launch(dark: true)
         see("havregrød", in: normal)

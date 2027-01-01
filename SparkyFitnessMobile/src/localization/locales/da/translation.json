@@ -3,5 +3,16 @@
     "voice": {
       "stop": "Stop diktering"
     }
+  },
+  "notifications": {
+    "channels": {
+      "chatAnswers": "Svar fra Sparky"
+    },
+    "chatAnswer": {
+      "title": "Sparky har svaret",
+      "body": "Åbn chatten for at læse svaret.",
+      "approvalTitle": "Sparky mangler dit OK",
+      "approvalBody": "Åbn chatten for at sige ja eller nej."
+    }
   }
 }

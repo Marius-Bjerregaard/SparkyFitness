@@ -1,4 +1,5 @@
 import * as TaskManager from 'expo-task-manager';
+import { notifyAwaitedChatAnswers } from './chatAnswerNotificationService';
 import {
   cancelCoachNotifications,
   coachIdentityReadyVersion,
@@ -158,6 +159,10 @@ const performBackgroundSyncInternal = async (taskId: string): Promise<void> => {
   }
 
   addLog(`[Background Sync] Starting background sync task: ${taskId}`, 'INFO');
+
+  // Before the health sync, which can use up the time iOS gives a run: one
+  // small read, and only while an answer from Sparky is awaited.
+  await notifyAwaitedChatAnswers();
 
   // Limits are carried per run rather than via module state so a capped
   // headless run overlapping a foreground sync cannot strip the foreground

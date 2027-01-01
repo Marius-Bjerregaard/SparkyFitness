@@ -24,6 +24,8 @@ import { initMoodCheckinNotificationResponses } from '../services/moodCheckinNot
 import { initFuelingNotificationResponses } from '../services/fuelingNotificationHandler';
 import { initChallengeNotificationResponses } from '../services/challengeNotificationHandler';
 import { initCoachNotificationResponses } from '../services/coachNotificationHandler';
+import { initChatAnswerNotificationResponses } from '../services/chatAnswerNotificationHandler';
+import { initChatAnswerWatcher } from '../services/chatAnswerWatcher';
 import { initMedicationNotificationActions } from '../services/medicationNotificationHandler';
 import { initSymptomNotificationActions } from '../services/symptomNotificationHandler';
 import { initQuickActionNotificationHandler } from '../services/quickActionNotificationHandler';
@@ -89,6 +91,8 @@ export function useAppStartup({ shouldYieldObserverSync }: AppStartupArgs) {
     const stopSymptomActions = initSymptomNotificationActions();
     const stopChallengeResponses = initChallengeNotificationResponses();
     const stopCoachResponses = initCoachNotificationResponses();
+    const stopChatAnswerResponses = initChatAnswerNotificationResponses();
+    const stopChatAnswerWatcher = initChatAnswerWatcher();
     const stopQuickActions = initQuickActionNotificationHandler();
     const stopRoutineResponses = initRoutineNotificationResponses();
 
@@ -195,6 +199,8 @@ export function useAppStartup({ shouldYieldObserverSync }: AppStartupArgs) {
       stopSymptomActions();
       stopChallengeResponses();
       stopCoachResponses();
+      stopChatAnswerResponses();
+      stopChatAnswerWatcher();
       stopQuickActions();
       stopRoutineResponses();
       if (Platform.OS === 'ios') {

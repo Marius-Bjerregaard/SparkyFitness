@@ -87,6 +87,14 @@ jest.mock('../../src/services/coachNotificationHandler', () => ({
   initCoachNotificationResponses: jest.fn(() => jest.fn()),
 }));
 
+jest.mock('../../src/services/chatAnswerNotificationHandler', () => ({
+  initChatAnswerNotificationResponses: jest.fn(() => jest.fn()),
+}));
+
+jest.mock('../../src/services/chatAnswerWatcher', () => ({
+  initChatAnswerWatcher: jest.fn(() => jest.fn()),
+}));
+
 jest.mock('../../src/services/routineNotificationHandler', () => ({
   initRoutineNotificationResponses: jest.fn(() => jest.fn()),
 }));

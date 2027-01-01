@@ -34,6 +34,7 @@ If the reply says no AI service is set, check **Settings → Developer & Integra
 - **Chatbot tools** (web): choose which kinds of tools the assistant may use. While Medications is turned off on the website (**Settings → Features**), its chip is left out, with one "Some features are turned off · Manage" line. Only the chip leaves: your selection stays as it was, and turning Medications off does not take the assistant's medication tools away
 
 - **AI Coaches** (web): coaches that check your data at your chosen times and leave a short message in their own thread of this chat (website and app). See [AI Coaches](/features/ai-coaches). While Coaches are on, what you saved in **About me** (diet, foods to avoid, tone) is also shared with normal Sparky chat.
+- **Answer notifications** (mobile app): send a message and leave the app; a notification shows the start of the answer, or says that Sparky needs your OK. Tap it to open the chat. The phone asks for permission after your first message. On iPhone an answer that takes longer than about half a minute is announced the next time iOS lets the app sync in the background, which can take hours.
 - **Message timestamps**: shows the date and time on Sparky chat and coach messages (on by default). Turn **Show message timestamps** off per device in **Settings → Developer & Integrations → AI Service** on the web or **Settings → AI** in the mobile app.
 
 ### Choosing and adding AI services

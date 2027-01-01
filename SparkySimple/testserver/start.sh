@@ -28,11 +28,15 @@ createdb -h 127.0.0.1 -p "$pgport" -U sparky sparky_test
 node "$here/mock-llm.mjs" >"$dir/mock.log" 2>&1 &
 echo $! >"$dir/mock.pid"
 
+SPARKY_TEST_PORT="$port" node "$here/flaky.mjs" >"$dir/flaky.log" 2>&1 &
+echo $! >"$dir/flaky.pid"
+
 # The sign-in provider has to use https, so it gets a certificate of its own.
 login="${MOCK_LOGIN_PORT:-4020}"
 mkdir "$dir/login"
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj '/CN=Sparky test' \
-  -addext 'subjectAltName=DNS:localhost' -addext 'extendedKeyUsage=serverAuth' -addext 'basicConstraints=critical,CA:TRUE' \
+  -addext 'subjectAltName=DNS:localhost' -addext 'extendedKeyUsage=serverAuth' \
+  -addext 'basicConstraints=critical,CA:TRUE' \
   -keyout "$dir/login/key.pem" -out "$dir/login/cert.pem" 2>/dev/null
 node "$here/mock-login.mjs" "$dir/login" >"$dir/mock-login.log" 2>&1 &
 echo $! >"$dir/mock-login.pid"

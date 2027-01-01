@@ -252,6 +252,100 @@ struct LiveServerTests {
         #expect(try await api.today().waterML.value == before + 500)
     }
 
+    // MARK: A bad connection, made by testserver/flaky.mjs
+
+    private func connection(_ mode: String) async throws {
+        let request = try SparkyAPI.request("GET", "/_mode/" + mode, server: Self.flaky)
+        _ = try await HTTPClient().data(for: request)
+    }
+
+    private static let flaky = URL(
+        string: "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["FLAKY_PORT"] ?? "4023"))!
+
+    /// A conversation over the bad connection, and the water logged before it.
+    private func flakyStore(
+        delays: [Duration]
+    ) async throws -> (store: ChatStore, water: () async throws -> Double) {
+        let account = try await account()
+        try await connection("ok")
+        let store = ChatStore(
+            api: SparkyAPI(
+                account: Account(server: Self.flaky, token: account.token, name: account.name)),
+            conversationID: UUID().uuidString, retryDelays: delays)
+        await store.load()
+        await store.clear()
+        let direct = SparkyAPI(account: account)
+        let before = try await direct.today().waterML.value
+        return (store, { try await direct.today().waterML.value - before })
+    }
+
+    @Test func stoppingAfterTheAnswerWasLostNeverLogsTwice() async throws {
+        let (store, water) = try await flakyStore(delays: [.seconds(20)])
+        store.send("Jeg har drukket vand")
+        try await Task.sleep(for: .milliseconds(30))
+        try await connection("lost")
+        try await Task.sleep(for: .seconds(2))
+        try await connection("ok")
+        let draft = store.stop()
+        try await Task.sleep(for: .seconds(1))
+        if let draft { store.send(draft.text) }
+        await store.settle()
+        try await Task.sleep(for: .seconds(1))
+        #expect(try await water() == 500)
+        try await connection("ok")
+    }
+
+    @Test func stoppingWithoutAConnectionNeverLogsTwice() async throws {
+        let (store, water) = try await flakyStore(delays: [.seconds(20)])
+        store.send("Jeg har drukket vand")
+        while store.phase == .waiting, store.messages.count < 2 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try await connection("down")
+        store.stop()
+        try await Task.sleep(for: .seconds(1))
+        try await connection("ok")
+        let isLogged = try await water() == 500
+        store.send("Jeg har drukket vand")
+        await store.settle()
+        try await Task.sleep(for: .seconds(1))
+        #expect(try await water() == 500)
+        if isLogged { #expect(store.problem?.contains("nåede frem") == true) }
+    }
+
+    @Test func aProxyThatSaysNoNeverLogsTwice() async throws {
+        let (store, water) = try await flakyStore(delays: [.milliseconds(300)])
+        try await connection("refused")
+        store.send("Jeg har drukket vand")
+        await store.settle()
+        #expect(store.canTakeBack)
+        try await Task.sleep(for: .seconds(1))
+        try await connection("ok")
+        let draft = try #require(store.takeBack())
+        store.send(draft.text)
+        await store.settle()
+        try await Task.sleep(for: .seconds(1))
+        #expect(store.problem?.contains("nåede frem") == true)
+        #expect(try await water() == 500)
+    }
+
+    @Test func neverLocksWhenAnAnswerIsInterrupted() async throws {
+        let (store, _) = try await flakyStore(delays: [.milliseconds(50)])
+        store.send("svar langsomt")
+        while store.phase != .answering { try await Task.sleep(for: .milliseconds(50)) }
+        try await connection("busy")
+        await store.settle()
+        #expect(store.phase == .interrupted)
+        #expect(!store.canTakeBack)
+        #expect(store.canGiveUpWaiting)
+        #expect(store.stop() == nil)
+        try await connection("ok")
+        #expect(store.send("Hej"))
+        await store.settle()
+        #expect(store.problem == nil)
+        #expect(store.messages.last?.role == .assistant)
+    }
+
     @Test func givesAMessageBackWithItsPictures() async throws {
         let account = Account(server: URL(string: "http://127.0.0.1:1")!, token: "x")
         let picture = Data([0xFF, 0xD8, 0xFF, 0xE0])

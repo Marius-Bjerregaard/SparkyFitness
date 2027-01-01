@@ -220,6 +220,39 @@ import Testing
         }
     }
 
+    private func kind(_ name: String, _ input: JSONValue, _ output: String = "ok") -> ToolCall.Kind? {
+        ToolCall(
+            MessagePart([
+                "type": .string("tool-" + name), "toolCallId": "1", "state": "output-available",
+                "input": input, "output": .string(output),
+            ]))?.kind
+    }
+
+    /// Only a call that clearly reads may be taken for one that saved nothing.
+    @Test func knowsWhatMayHaveBeenSaved() {
+        let food = "sparky_manage_food"
+        #expect(kind(food, ["action": "log_food"]) == .change(title: "Mad er gemt"))
+        #expect(kind(food, ["log_food": ["food_name": "Æg"]]) == .change(title: "Mad er gemt"))
+        #expect(
+            kind(food, ["food_name": "Æg", "meal_type": "lunch"], "✅ Logged")
+                == .change(title: "Mad er gemt"))
+        #expect(kind(food, ["food_name": "Æg", "meal_type": "lunch"]) == .other)
+        #expect(kind("mcp_hue_turn_on", [:]) == .other)
+        #expect(kind(food, ["action": "search_food"]) == .lookup)
+        #expect(kind("sparky_get_daily_summary", [:]) == .lookup)
+    }
+
+    @Test @MainActor func tellsTheAIWhenAnAnswerWasLost() {
+        let lost = ChatMessage(
+            role: .user, parts: [.text("vand")], metadata: ["turnId": "a"])
+        let new = ChatMessage(role: .user, parts: [.text("Hvad mangler jeg?")])
+        func parts(_ harmless: Set<String>) -> Int? {
+            ChatStore.outgoing([lost, new], harmless: harmless).first?["parts"]?.array?.count
+        }
+        #expect(parts([]) == 2)
+        #expect(parts(["a"]) == 1)
+    }
+
     @Test func saysWhenAMessageWasWritten() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Europe/Copenhagen"))

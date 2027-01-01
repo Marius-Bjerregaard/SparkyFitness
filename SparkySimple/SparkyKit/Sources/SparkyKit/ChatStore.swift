@@ -65,6 +65,8 @@ public final class ChatStore {
     private var harmless: Set<String> = []
     private var turn: Turn?
     private var work: Task<Void, Never>?
+    /// Tells the server to stop. Nothing new is sent before that is known.
+    private var stopping: Task<Void, Never>?
     private var next: Retry?
     private var memory: ChatMemory
 
@@ -91,6 +93,8 @@ public final class ChatStore {
     public var canTakeBack: Bool {
         (phase == .idle || phase == .interrupted) && memory.unsent != nil
     }
+    /// Waiting for an answer that does not come, with nothing to take back.
+    public var canGiveUpWaiting: Bool { phase == .interrupted && memory.unsent == nil }
     /// The latest message can be written again once the person has looked.
     public var canWriteAgain: Bool {
         if phase == .idle, case .unsure = next { true } else { false }
@@ -120,6 +124,7 @@ public final class ChatStore {
             needsAIService = !hasService
             messages = all
             isLoaded = true
+            needsReload = false
             problem = nil
             next = nil
             if !showUnsent(loaded) { continueUnfinishedTurn(in: loaded) }
@@ -265,7 +270,9 @@ public final class ChatStore {
             "approval", ["id": .string(approvalID), "approved": .bool(allow)])
         guard messages[index].pendingApprovals.isEmpty else { return }
         startTurn(
-            conversation: messages[index].conversationID ?? conversationID, upTo: index)
+            conversation: messages[...index].reversed().lazy.compactMap(\.conversationID).first
+                ?? conversationID,
+            upTo: index)
     }
 
     /// Whether the cards of this message can still be answered.
@@ -357,11 +364,21 @@ public final class ChatStore {
         phase = .idle
         problem = nil
         next = nil
-        Task {
-            if (try? await api.stopTurn(turn.id)) != nil {
+        // Until the server says it stopped, the message may be logged.
+        if !memory.doubtful.contains(turn.id) { memory.doubtful.append(turn.id) }
+        let isGivenBack = draft != nil
+        stopping = Task {
+            defer { finishedTurns += 1 }
+            guard (try? await api.stopTurn(turn.id)) != nil,
+                let state = try? await api.state(ofTurn: turn.id)
+            else { return }
+            if state != .received {
                 memory.doubtful.removeAll { $0 == turn.id }
+            } else if phase == .idle {
+                // It was done already, so show what came of it.
+                memory.doubtful.removeAll { $0 == turn.id }
+                if await load(), isGivenBack { problem = Self.arrivedAfterAll }
             }
-            finishedTurns += 1
         }
         return draft
     }
@@ -386,14 +403,19 @@ public final class ChatStore {
         next = nil
         let id = id ?? UUID().uuidString.lowercased()
         startedTurns += 1
-        if last == nil, let message = messages.last {
+        if last == nil, !messages.isEmpty {
+            messages[messages.count - 1].metadata = messages[messages.count - 1].metadata
+                .merging(["turnId": .string(id)])
+            let message = messages[messages.count - 1]
             let posted = memory.unsent?.turnID == id ? memory.unsent?.posted : nil
             memory.unsent = .init(turnID: id, message: message, posted: posted)
         }
         follow(Turn(id: id, post: (conversation, last), before: messages))
     }
 
-    static func outgoing(_ messages: [ChatMessage]) -> [JSONValue] {
+    static func outgoing(
+        _ messages: [ChatMessage], harmless: Set<String> = []
+    ) -> [JSONValue] {
         var recent = Array(withoutStopped(messages).suffix(sentMessages))
         if let last = recent.indices.last, recent[last].role == .user {
             recent[last].parts = recent[last].dated()
@@ -404,7 +426,14 @@ public final class ChatStore {
         }
         var pictures = 0
         for index in recent.indices.reversed() {
-            if index < recent.count - 1 { recent[index].settleOpenCalls() }
+            if index < recent.count - 1 {
+                recent[index].settleOpenCalls()
+                if recent[index].role == .user, recent[index + 1].role == .user,
+                    recent[index].turnID.map(harmless.contains) != true
+                {
+                    recent[index].parts.append(.text(lostAnswer))
+                }
+            }
             for part in recent[index].parts.indices.reversed()
             where recent[index].parts[part].type == "file" {
                 pictures += 1
@@ -516,13 +545,14 @@ public final class ChatStore {
             isLoaded = true
             needsReload = loaded.last?.role == .user && loaded.last?.turnState == nil
         }
+        await stopping?.value
         var hasArrived = false
         for id in memory.doubtful {
-            if try await api.hasTurn(id) {
-                hasArrived = true
-            } else {
-                // So it cannot arrive later either.
-                try await api.stopTurn(id)
+            switch try await api.state(ofTurn: id) {
+            case .received: hasArrived = true
+            case .stopped: break
+            // Stopped, it cannot arrive later either.
+            case .unknown: try await api.stopTurn(id)
             }
             try Task.checkCancellation()
             memory.doubtful.removeAll { $0 == id }
@@ -530,8 +560,7 @@ public final class ChatStore {
         if hasArrived {
             end(turn)
             await load()
-            problem =
-                "Din forrige besked nåede frem alligevel. Se den her i samtalen, og ret så den nye, hvis den siger det samme."
+            problem = Self.arrivedAfterAll
             return nil
         }
         try Task.checkCancellation()
@@ -539,7 +568,7 @@ public final class ChatStore {
         if memory.unsent?.turnID == turn.id { memory.unsent?.posted = true }
         let sent = turn.post?.upTo.map { Array(turn.before[...$0]) } ?? turn.before
         return [
-            "messages": .array(Self.outgoing(sent)),
+            "messages": .array(Self.outgoing(sent, harmless: harmless)),
             "conversationId": .string(turn.post?.conversation ?? conversationID),
             "approvals": true, "service_config_id": .string(service),
         ]
@@ -656,7 +685,6 @@ public final class ChatStore {
     private func refuse(_ turn: Turn, _ error: any Error) {
         guard self.turn?.id == turn.id else { return }
         if memory.unsent?.turnID == turn.id {
-            memory.unsent?.posted = nil
             next = .turn(id: turn.id)
         } else {
             next = .load
@@ -666,7 +694,10 @@ public final class ChatStore {
     }
 
     private func explain(brokenOff message: ChatMessage) {
-        if message.changes.contains(where: { $0.status == .done }) {
+        let isSaved = message.changes.contains { call in
+            if case .change = call.kind { call.status == .done } else { false }
+        }
+        if isSaved {
             problem =
                 "Svaret gik i stå på vejen. Det, der står som gemt, er gemt, så du skal ikke skrive det igen."
             next = nil
@@ -697,6 +728,10 @@ public final class ChatStore {
     }
 
     private static let unknownResult = "Unknown if this was saved. Look before logging it again."
+    private static let arrivedAfterAll =
+        "Din forrige besked nåede frem alligevel. Se den her i samtalen, og ret så den nye, hvis den siger det samme."
+    private static let lostAnswer =
+        "(The answer to this was lost. It may already be saved. Do not log it again unless asked.)"
     private static let lookFirst = "Se dagens tal, før du skriver det igen."
 
     private func report(_ error: any Error) {

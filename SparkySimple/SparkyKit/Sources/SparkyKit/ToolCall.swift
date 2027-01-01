@@ -9,6 +9,8 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
     public enum Kind: Sendable, Equatable {
         case lookup
         case change(title: String)
+        /// Nothing says whether it changed something.
+        case other
         case question(options: [String])
     }
 
@@ -37,16 +39,23 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
         self.id = id
         let name = part.toolName
         let input = part.json["input"]
-        let action = input?["action"]?.string ?? ""
+        // The server also takes {"log_food": {…}} for {"action": "log_food", …}.
+        let wrapped = input?.object?.first { $0.value.object != nil && Self.isVerb($0.key) }
+        let action = input?["action"]?.string ?? wrapped?.key ?? ""
+        let verb = action.isEmpty ? name.replacingOccurrences(of: "sparky_", with: "") : action
         let match = Self.subjects.first { name.contains($0.0) }
         subject = name.hasPrefix("mcp_") ? "en anden tjeneste" : match?.place ?? "dine data"
 
         if name == "sparky_ask_user" {
             kind = .question(options: (input?["options"]?.array ?? []).compactMap(\.string))
-        } else if let title = Self.title(tool: name, action: action, thing: match?.name) {
+        } else if let title = Self.title(verb: verb, thing: match?.name) {
             kind = .change(title: title)
-        } else {
+        } else if Self.reads(verb) {
             kind = .lookup
+        } else if part.json["output"]?.string?.hasPrefix("✅") == true {
+            kind = .change(title: "\(match?.name ?? "Det") er gemt")
+        } else {
+            kind = .other
         }
 
         switch part.state {
@@ -75,18 +84,31 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
     }
 
     /// What a finished call did, or nil for one that only read something.
-    private static func title(tool: String, action: String, thing: String?) -> String? {
+    private static func title(verb: String, thing: String?) -> String? {
         let thing = thing ?? "Det"
-        let verb = action.isEmpty ? tool.replacingOccurrences(of: "sparky_", with: "") : action
         func starts(_ words: String...) -> Bool { words.contains(where: verb.hasPrefix) }
-        if action == "log_water" { return "Vand er gemt" }
+        if verb == "log_water" { return "Vand er gemt" }
         if starts("delete", "remove", "clear", "cancel") { return "\(thing) er slettet" }
         if starts("update", "set_", "edit", "change", "move", "rename") {
             return "\(thing) er ændret"
         }
-        if starts("log", "create", "add", "copy", "save", "start", "end", "import") {
+        if starts(
+            "log", "create", "add", "copy", "save", "start", "end", "import", "duplicate", "mark",
+            "rate"
+        ) {
             return "\(thing) er gemt"
         }
         return nil
+    }
+
+    private static func reads(_ verb: String) -> Bool {
+        [
+            "get", "list", "search", "lookup", "look_up", "find", "check", "detect", "analyze",
+            "compare", "view", "show", "read", "fetch", "summarize", "suggest",
+        ].contains(where: verb.hasPrefix)
+    }
+
+    private static func isVerb(_ key: String) -> Bool {
+        title(verb: key, thing: nil) != nil || reads(key)
     }
 }

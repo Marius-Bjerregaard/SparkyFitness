@@ -145,17 +145,28 @@ public struct SparkyAPI: Sendable {
         try await http.stream(for: request("GET", "/api/chat/turns/\(turnID)/stream"))
     }
 
-    /// Whether the server ever got this turn.
-    func hasTurn(_ turnID: String) async throws -> Bool {
-        let (response, chunks) = try await Self.reaching { try await resumeTurn(turnID) }
-        switch response.statusCode {
-        case 404: return false
-        case 200, 410, 422: return true
-        default:
+    enum TurnState {
+        case unknown, stopped, received
+    }
+
+    /// What the server knows of this turn.
+    func state(ofTurn turnID: String) async throws -> TurnState {
+        try await Self.reaching {
+            let (response, chunks) = try await resumeTurn(turnID)
+            // An answer under way would otherwise be read to its end.
+            if response.statusCode == 200 { return .received }
             var data = Data()
             for try await chunk in chunks { data.append(chunk) }
-            try Self.check(response, data)
-            return true
+            switch response.statusCode {
+            case 404: return .unknown
+            case 410:
+                let isStopped = (try? JSONValue(parsing: data))?["cancelled"]?.bool == true
+                return isStopped ? .stopped : .received
+            case 422: return .received
+            default:
+                try Self.check(response, data)
+                return .received
+            }
         }
     }
 

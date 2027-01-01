@@ -8,7 +8,11 @@ struct ChatView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var toneProblem: String?
-    @State private var draft = ""
+    /// Outlives the app, as it can be a message that came back.
+    @AppStorage(Session.draftKey) private var draft = ""
+    @State private var isRestoringPictures = false
+    /// The answer VoiceOver last read.
+    @State private var readAnswer: String?
     @State private var pictures: [Picture] = []
     @State private var showsSettings = false
     @State private var position = ScrollPosition(edge: .bottom)
@@ -74,7 +78,7 @@ struct ChatView: View {
         .safeAreaBar(edge: .bottom) {
             Composer(
                 isBusy: chat.phase == .waiting || chat.phase == .answering,
-                isReady: chat.phase == .idle, text: $draft, pictures: $pictures,
+                isReady: chat.phase == .idle && !isRestoringPictures, text: $draft, pictures: $pictures,
                 onSend: { send($0, pictures: $1) }, onStop: { putBack(chat.stop()) })
         }
     }
@@ -90,19 +94,24 @@ struct ChatView: View {
     private func putBack(_ old: Draft?) {
         guard let old else { return }
         draft = [old.text, draft].filter { !$0.isEmpty }.joined(separator: " ")
+        guard !old.pictures.isEmpty else { return }
+        isRestoringPictures = true
         Task {
             var returned: [Picture] = []
             for data in old.pictures {
                 if let picture = await Picture.make(from: data) { returned.append(picture) }
             }
             pictures = returned + pictures
+            isRestoringPictures = false
         }
     }
 
     /// VoiceOver says when an answer is ready, as it is otherwise not noticed.
     private func readAloud() {
-        guard chat.phase == .idle, let answer = chat.messages.last, answer.role == .assistant
+        guard chat.phase == .idle, let answer = chat.messages.last, answer.role == .assistant,
+            answer.id != readAnswer || !answer.pendingApprovals.isEmpty
         else { return }
+        readAnswer = answer.id
         let question = answer.pendingApprovals.isEmpty ? "" : "Sparky spørger, om det er i orden."
         let words = answer.text.replacingOccurrences(of: "**", with: "")
         let text = [words, question].filter { !$0.isEmpty }.joined(separator: " ")
@@ -190,6 +199,8 @@ struct ChatView: View {
                 Button("Ret beskeden") { putBack(chat.takeBack()) }
             } else if chat.canWriteAgain {
                 Button("Skriv den igen") { putBack(chat.takeBack()) }
+            } else if chat.canGiveUpWaiting {
+                Button("Stop") { putBack(chat.stop()) }
             }
         }
         .buttonStyle(.bordered)

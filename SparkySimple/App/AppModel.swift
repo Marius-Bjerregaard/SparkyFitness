@@ -41,7 +41,10 @@ final class AppModel {
     /// A login the server ended keeps a message it never got, for the next one.
     func logOut(keepingUnsent: Bool = false) {
         guard let session else { return }
-        if !keepingUnsent { session.chat.forget() }
+        if !keepingUnsent {
+            session.chat.forget()
+            UserDefaults.standard.removeObject(forKey: Session.draftKey)
+        }
         self.session = nil
         AccountStorage.delete()
         CoachNotifier.removeAll()
@@ -55,6 +58,7 @@ final class AppModel {
 @Observable
 final class Session {
     static let toneAskedKey = "toneAsked"
+    static let draftKey = "draft"
     static let chatFile = URL.applicationSupportDirectory.appending(path: "chat.json")
 
     let api: SparkyAPI

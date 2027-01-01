@@ -104,8 +104,10 @@ public struct ChatMessage: Sendable, Hashable, Identifiable, Codable {
     /// The calls that logged or changed something, or may have.
     var changes: [ToolCall] {
         parts.compactMap(ToolCall.init).filter { call in
-            guard case .change = call.kind else { return false }
-            return call.status == .done || call.status == .running
+            switch call.kind {
+            case .change, .other: call.status == .done || call.status == .running
+            case .lookup, .question: false
+            }
         }
     }
 

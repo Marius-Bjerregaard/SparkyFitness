@@ -79,9 +79,7 @@ final class SparkyUITests: XCTestCase {
         see("Fortæl mig", in: app)
         see("Skal jeg altid være venlig?", in: app)
         // iOS offers to save the password.
-        let notNow = app.buttons.matching(
-            NSPredicate(format: "label IN {'Not Now', 'Ikke nu'}")).firstMatch
-        if notNow.waitForExistence(timeout: 3) { notNow.tap() }
+        refuseToSavePassword(in: app)
         sleep(1)
         picture("03-start")
         XCUIDevice.shared.press(.home)
@@ -93,6 +91,12 @@ final class SparkyUITests: XCTestCase {
         app.launchEnvironment = [:]
         app.launch()
         see("Fortæl mig", in: app)
+    }
+
+    private func refuseToSavePassword(in app: XCUIApplication) {
+        let notNow = app.buttons.matching(
+            NSPredicate(format: "label IN {'Not Now', 'Ikke nu'}")).firstMatch
+        if notNow.waitForExistence(timeout: 3) { notNow.tap() }
     }
 
     /// Types the server's address on the first screen.
@@ -136,6 +140,7 @@ final class SparkyUITests: XCTestCase {
         app.secureTextFields["Adgangskode"].typeText("Testpass123!")
         app.buttons["Log ind"].tap()
         see("Skriv koden fra din kode-app", in: app)
+        refuseToSavePassword(in: app)
         app.buttons["Send en kode på e-mail"].tap()
         see("Skriv koden, du får på e-mail", in: app)
         picture("16-kode")
@@ -184,6 +189,7 @@ final class SparkyUITests: XCTestCase {
 
     /// Apple's own check of contrast, labels, sizes and large text.
     func test6Accessibility() throws {
+        continueAfterFailure = true
         let app = try launch(loggedIn: true)
         say("Jeg har drukket vand", in: app)
         see("500 ml", in: app)

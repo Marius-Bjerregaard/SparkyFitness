@@ -755,7 +755,10 @@ const auth = betterAuth({
               'info',
               '[AUTH] Blocking signup: SPARKY_FITNESS_DISABLE_SIGNUP is true'
             );
+            // Without a code, a provider login that ends here shows raw JSON
+            // instead of going back to the login page with the reason.
             throw new APIError('BAD_REQUEST', {
+              code: 'signup_disabled',
               message: 'Signups are currently disabled by the administrator.',
             });
           }
@@ -803,6 +806,7 @@ const auth = betterAuth({
                   `[AUTH] Blocking SSO registration: auto_register is disabled for ${providerId}`
                 );
                 throw new APIError('BAD_REQUEST', {
+                  code: 'signup_disabled',
                   message:
                     'New account registration is disabled for this login provider.',
                 });
@@ -883,6 +887,7 @@ const auth = betterAuth({
             );
             if (await isUnverifiedParentCreatedAccount(account.userId)) {
               throw new APIError('FORBIDDEN', {
+                code: 'email_not_verified',
                 message:
                   'This account cannot use single sign-on until its email address is verified.',
               });

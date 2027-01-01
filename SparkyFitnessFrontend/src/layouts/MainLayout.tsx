@@ -471,6 +471,23 @@ const MainLayout: React.FC<MainLayoutProps> = ({
     ? getDateRelationToToday(selectedDate)
     : 'today';
 
+  const projectLinks = (
+    <>
+      <GitHubStarCounter owner="CodeWithCJ" repo="SparkyFitness" />
+      {SHOW_SPONSOR_BUTTON && <GitHubSponsorButton owner="CodeWithCJ" />}
+      <HeaderLinkPill
+        href="https://codewithcj.github.io/SparkyFitness/"
+        label={t('layout.docs', 'Docs')}
+        icon={BookOpen}
+      />
+      <HeaderLinkPill
+        href="https://weblate.sparkyfitness.com/engage/sparkyfitness/"
+        label={t('layout.translate', 'Translate')}
+        icon={Languages}
+      />
+    </>
+  );
+
   return (
     <div className="min-h-screen bg-background">
       <div className="container mx-auto px-2 sm:px-4 py-4 sm:py-8">
@@ -485,24 +502,11 @@ const MainLayout: React.FC<MainLayoutProps> = ({
             <h1 className="text-xl sm:text-2xl font-bold text-foreground dark:text-slate-300">
               SparkyFitness
             </h1>
-            {!isMobile && (
-              <>
-                <GitHubStarCounter owner="CodeWithCJ" repo="SparkyFitness" />
-                {SHOW_SPONSOR_BUTTON && (
-                  <GitHubSponsorButton owner="CodeWithCJ" />
-                )}
-                <HeaderLinkPill
-                  href="https://codewithcj.github.io/SparkyFitness/"
-                  label={t('layout.docs', 'Docs')}
-                  icon={BookOpen}
-                />
-                <HeaderLinkPill
-                  href="https://weblate.sparkyfitness.com/engage/sparkyfitness/"
-                  label={t('layout.translate', 'Translate')}
-                  icon={Languages}
-                />
-              </>
-            )}
+            {/* Beside the account controls there is only room from lg up;
+                narrower screens get these links in the footer. */}
+            <div className="hidden lg:flex items-center gap-1">
+              {projectLinks}
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <ProfileSwitcher />
@@ -651,24 +655,11 @@ const MainLayout: React.FC<MainLayoutProps> = ({
       />
 
       <footer className="text-center text-muted-foreground text-sm py-4">
+        <div className="mb-2 flex flex-wrap justify-center gap-2 lg:hidden">
+          {projectLinks}
+        </div>
         {isMobile ? (
           <div className="flex flex-col items-center gap-2 mb-14">
-            <div className="flex flex-wrap justify-center gap-2">
-              <GitHubStarCounter owner="CodeWithCJ" repo="SparkyFitness" />
-              {SHOW_SPONSOR_BUTTON && (
-                <GitHubSponsorButton owner="CodeWithCJ" />
-              )}
-              <HeaderLinkPill
-                href="https://codewithcj.github.io/SparkyFitness/"
-                label={t('layout.docs', 'Docs')}
-                icon={BookOpen}
-              />
-              <HeaderLinkPill
-                href="https://weblate.sparkyfitness.com/engage/sparkyfitness/"
-                label={t('layout.translate', 'Translate')}
-                icon={Languages}
-              />
-            </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"

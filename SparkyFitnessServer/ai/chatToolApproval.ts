@@ -768,6 +768,11 @@ export function createChatApprovalGate(
     prepareStep: (options: { steps: readonly ResultStep[] }) => {
       steps = options.steps;
     },
+    // The part of the restriction that holds for the whole reply.
+    toolsInMode: (names: readonly string[]) =>
+      names.filter(
+        (name) => rules.mode !== 'read_only' || canOnlyRead(name, rules)
+      ),
     restrictActiveTools: (names: readonly string[]) => {
       const outsideSeen = outsideResultSeen(messages, steps);
       const familyUsed = familyAccountUsed(messages, steps);

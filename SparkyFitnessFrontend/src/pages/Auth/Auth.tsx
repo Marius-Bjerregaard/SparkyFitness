@@ -40,6 +40,7 @@ import { DemoDisclaimerDialog } from './DemoDisclaimerDialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { AuthResponse } from '@/types/auth';
 import { getErrorMessage } from '@/utils/api';
+import { oidcLoginErrorMessage } from '@/utils/oidcLoginError';
 import { useTranslation } from 'react-i18next';
 
 const Auth = () => {
@@ -65,7 +66,9 @@ const Auth = () => {
   const [isMagicLinkRequestDialogOpen, setIsMagicLinkRequestDialogOpen] =
     useState(false);
   const [isDemoDisclaimerOpen, setIsDemoDisclaimerOpen] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(() =>
+    oidcLoginErrorMessage(window.location.search, t)
+  );
   const [verificationNotice, setVerificationNotice] = useState<string | null>(
     null
   );
@@ -82,7 +85,7 @@ const Auth = () => {
     useDemoLoginMutation();
   const { mutateAsync: registerUser } = useRegisterUserMutation();
   const { mutateAsync: requestMagicLink } = useRequestMagicLinkMutation();
-  const { mutateAsync: initiateOidcLogin } = useInitiateOidcLoginMutation();
+  const { mutate: initiateOidcLogin } = useInitiateOidcLoginMutation();
 
   useEffect(() => {
     const fetchAuthSettings = async () => {
@@ -125,7 +128,9 @@ const Auth = () => {
             !loginSettings.demo_mode &&
             !loginSettings.email.enabled &&
             !authUser &&
-            !authLoading
+            !authLoading &&
+            // A failed login came back here: going again would only loop.
+            !new URLSearchParams(window.location.search).has('error')
           ) {
             console.log(
               'Auth Page: Auto-redirecting to OIDC provider:',

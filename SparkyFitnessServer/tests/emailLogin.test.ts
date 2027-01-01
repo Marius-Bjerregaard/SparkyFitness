@@ -98,7 +98,11 @@ describe('email login environment precedence', () => {
         },
       })
     ).rejects.toMatchObject({
-      body: { message: 'Signups are currently disabled by the administrator.' },
+      body: {
+        // The login page explains a refused provider login by this code.
+        code: 'signup_disabled',
+        message: 'Signups are currently disabled by the administrator.',
+      },
     });
   });
 

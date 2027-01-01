@@ -594,6 +594,7 @@ describe('published (flat) chatbot tool schemas', () => {
         'total_weight',
         'meal_type',
         'entry_date',
+        'entry_time',
       ],
     },
     {

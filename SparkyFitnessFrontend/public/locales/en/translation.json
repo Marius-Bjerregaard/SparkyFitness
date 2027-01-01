@@ -313,7 +313,10 @@
     },
     "sparkyChatInterface": {
       "chatError": "Chat Error",
-      "failedToProcessMessagePlease": "Failed to process message. Please check your AI service settings."
+      "failedToProcessMessagePlease": "Failed to process message. Please check your AI service settings.",
+      "notSent": "Your message did not reach the server. Please send it again.",
+      "unreachable": "No connection to the server. Open the chat again later to see whether an answer came.",
+      "stopFailed": "The server could not be reached, so the answer may still be on its way."
     },
     "approval": {
       "title": "Allow this step?",
@@ -5816,6 +5819,8 @@
     "selectMealType": "Select meal type",
     "waterIntake": {
       "title": "Water Intake",
+      "removeWater": "Remove water",
+      "addWater": "Add water",
       "updated": "Water intake updated",
       "updateError": "Failed to save water intake",
       "perDrink": "{{volume}} {{unit}}",
@@ -9383,6 +9388,14 @@
     "viewLicense": "View License",
     "magicLinkSent": "Magic link sent! Check your inbox.",
     "oidcError": "Failed to initiate provider login.",
+    "oidcErrors": {
+      "accountNotLinked": "This login is not linked to your SparkyFitness account. Your login provider may not have confirmed your email address. Sign in another way, or ask your administrator for help.",
+      "signupDisabled": "There is no SparkyFitness account for this login, and new accounts are turned off. Ask your administrator for help.",
+      "emailNotVerified": "This account cannot use this login until its email address is verified. Verify the address first, then try again.",
+      "accessDenied": "The login was cancelled, or your login provider did not allow it.",
+      "expired": "The login took too long or was interrupted. Please try again.",
+      "generic": "The login with your provider failed. Please try again, or ask your administrator to check the server log."
+    },
     "passkeyErrorTitle": "Passkey Error",
     "passkeyGenericError": "Failed to sign in with Passkey. Ensure your device supports it.",
     "passkeySecureContextError": "Passkey authentication requires a Secure Context (HTTPS or localhost). Please sign in using email/password.",

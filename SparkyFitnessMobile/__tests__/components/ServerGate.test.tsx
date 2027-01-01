@@ -68,7 +68,7 @@ describe('ServerGate', () => {
     expect(getByText('No server configured')).toBeTruthy();
     expect(queryByText('Try again')).toBeNull();
     fireEvent.press(getByText('Go to Settings'));
-    expect(mockNavigate).toHaveBeenCalledWith('Tabs', { screen: 'Settings' });
+    expect(mockNavigate).toHaveBeenCalledWith('Settings');
   });
 
   it('says the server is unreachable, not unconfigured, when a set-up server fails the check', () => {
@@ -83,7 +83,7 @@ describe('ServerGate', () => {
     expect(mockRefetch).toHaveBeenCalledTimes(1);
 
     fireEvent.press(getByText('Go to Settings'));
-    expect(mockNavigate).toHaveBeenCalledWith('Tabs', { screen: 'Settings' });
+    expect(mockNavigate).toHaveBeenCalledWith('Settings');
   });
 
   it('shows a spinner while a retry is running', () => {

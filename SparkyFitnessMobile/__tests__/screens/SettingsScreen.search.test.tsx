@@ -36,6 +36,9 @@ jest.mock('../../src/hooks/useCycleSettings', () => ({
   useCycleSettings: () => ({ settings: null }),
 }));
 
+jest.mock('../../src/hooks/useScreenHeader', () => ({
+  useScreenHeader: () => null,
+}));
 jest.mock('../../src/hooks/useCoaches', () => ({
   useCoachesAvailable: () => false,
 }));

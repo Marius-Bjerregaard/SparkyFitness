@@ -9,6 +9,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
 import { useCSSVariable } from 'uniwind';
+import { useAppLocale } from '../localization';
 import BottomSheetPicker from '../components/BottomSheetPicker';
 import CalendarSheet, {
   type CalendarSheetRef,
@@ -70,7 +71,7 @@ const WorkoutPlanFormScreen: React.FC<WorkoutPlanFormScreenProps> = ({
   navigation,
   route,
 }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const usesNativeHeader = useNativeIOSHeadersActive();
   const [dangerColor, accentColor] = useCSSVariable([
     '--color-icon-danger',
@@ -78,7 +79,7 @@ const WorkoutPlanFormScreen: React.FC<WorkoutPlanFormScreenProps> = ({
   ]) as [string, string];
   const template = route.params?.template;
   const today = useMemo(() => toLocalDateString(new Date()), []);
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const {
     presets,
     isLoading: isPresetsLoading,

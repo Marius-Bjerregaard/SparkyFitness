@@ -1,6 +1,7 @@
 const {
   getIosAppGroup,
   isDevVariant,
+  DEV_APP_NAME,
   DEV_BUNDLE_IDENTIFIER,
 } = require('../../app.identifiers.js');
 const fs = require('fs');
@@ -86,7 +87,7 @@ module.exports = (config) => {
     type: 'watch',
     name: 'SparkyFitnessWatch',
     // Dev builds read "DevSparkyFitness" so they differ from the production app.
-    ...(isDev ? { displayName: 'DevSparkyFitness' } : {}),
+    ...(isDev ? { displayName: DEV_APP_NAME } : {}),
     bundleIdentifier,
     // Its own icon: the phone's adaptive icon is a small logo on white, which
     // reads as a white disc on the watch face. This one fills the round mask

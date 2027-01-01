@@ -121,7 +121,16 @@ export default function TreatmentsSection({
                 {treatment.name_snapshot}
               </Text>
             </View>
-            <TouchableOpacity onPress={() => handleRemove(idx)} className="p-1">
+            <TouchableOpacity
+              onPress={() => handleRemove(idx)}
+              accessibilityRole="button"
+              accessibilityLabel={t('symptoms.removeTreatment', {
+                defaultValue: 'Remove {{name}}',
+                name: treatment.name_snapshot,
+              })}
+              hitSlop={10}
+              className="p-1"
+            >
               <Icon name="close" size={16} color="#ef4444" />
             </TouchableOpacity>
           </View>
@@ -174,6 +183,10 @@ export default function TreatmentsSection({
           />
           <TouchableOpacity
             onPress={handleAdd}
+            accessibilityRole="button"
+            accessibilityLabel={t('symptoms.addTreatment', {
+              defaultValue: 'Add treatment',
+            })}
             disabled={!newTreatmentName.trim()}
             className={`px-3 py-2 rounded-lg items-center justify-center ${
               newTreatmentName.trim()

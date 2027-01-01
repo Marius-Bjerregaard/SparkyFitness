@@ -12,6 +12,8 @@ The default protocol, what counts as eating, and the alerts that remind you.
 
 The fasting card on the Diary then counts toward that protocol, and a new fast starts with it.
 
+In the phone app, tap the running fast on **Today**, or the Fasting card on the Dashboard. **Start automatically** and the lengths from 12:12 to 20:4 are on that page and are saved at once.
+
 ## The protocol
 
 | Control | What it does |

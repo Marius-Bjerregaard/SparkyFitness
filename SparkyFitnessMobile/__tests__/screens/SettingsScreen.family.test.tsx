@@ -31,6 +31,9 @@ jest.mock('../../src/hooks', () => ({
   queryClient: { getQueryCache: () => ({ getAll: () => [] }) },
 }));
 
+jest.mock('../../src/hooks/useScreenHeader', () => ({
+  useScreenHeader: () => null,
+}));
 jest.mock('../../src/hooks/useCoaches', () => ({
   useCoachesAvailable: () => false,
 }));

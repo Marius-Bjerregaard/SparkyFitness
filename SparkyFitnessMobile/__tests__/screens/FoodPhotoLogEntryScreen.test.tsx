@@ -144,7 +144,8 @@ describe('FoodPhotoLogEntryScreen', () => {
 
   const renderScreen = (
     saveFoodPayload = buildSaveFoodPayload(),
-    photoUris?: string[]
+    photoUris?: string[],
+    entryTime?: string
   ) =>
     render(
       <QueryClientProvider
@@ -164,6 +165,7 @@ describe('FoodPhotoLogEntryScreen', () => {
                 mode: 'combined' as const,
                 saveFoodPayload,
                 photoUris,
+                entryTime,
               },
             }}
           />
@@ -198,7 +200,18 @@ describe('FoodPhotoLogEntryScreen', () => {
       unit: 'g',
       meal_type_id: 'mt-1',
       entry_date: '2026-05-18',
+      entry_time: null,
     });
+  });
+
+  it('logs at the time the person said they ate', async () => {
+    const screen = renderScreen(buildSaveFoodPayload(), undefined, '18:15');
+    expect(screen.getByTestId('photo-log-time')).toHaveTextContent('6:15 PM');
+    fireEvent.press(screen.getByText('Save'));
+    await waitFor(() => expect(addEntryAsync).toHaveBeenCalledTimes(1));
+    expect(addEntryAsync.mock.calls[0][0].createEntryPayload.entry_time).toBe(
+      '18:15'
+    );
   });
 
   it('sends the estimate photos with the entry, in the order they were taken', async () => {

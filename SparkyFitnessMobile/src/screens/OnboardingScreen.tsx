@@ -50,6 +50,7 @@ import {
   type ProxyHeader,
 } from '../services/storage';
 import { addLog } from '../services/LogService';
+import { browserSignInErrorMessage } from '../utils/signInErrorMessage';
 import { notifyNewCoachMessages } from '../services/coachNotificationService';
 import {
   clientCertificateConnectionHint,
@@ -200,14 +201,14 @@ export default function OnboardingScreen({ navigation }: Props) {
 
   const finishOnboarding = () => {
     void markCurrentVersionSeen();
-    navigation.replace('Tabs', { screen: 'Settings' });
+    navigation.replace('Tabs', { screen: 'Today' });
   };
 
   const finishWithConnection = () => {
     void markCurrentVersionSeen();
     queryClient.invalidateQueries({ queryKey: serverConnectionQueryKey });
     void notifyNewCoachMessages();
-    navigation.replace('Tabs', { screen: 'Dashboard' });
+    navigation.replace('Tabs', { screen: 'Today' });
   };
 
   // --- Page 1: Next handler ---
@@ -412,19 +413,7 @@ export default function OnboardingScreen({ navigation }: Props) {
         await finishWithConnection();
       }
     } catch (err) {
-      if (err instanceof Error) {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      } else {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      }
+      setError(browserSignInErrorMessage(err, t));
     } finally {
       setLoading(false);
     }
@@ -450,19 +439,7 @@ export default function OnboardingScreen({ navigation }: Props) {
         await finishWithConnection();
       }
     } catch (err) {
-      if (err instanceof Error) {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      } else {
-        setError(
-          t('auth.errors.generic', {
-            defaultValue: 'Authentication failed. Please try again.',
-          })
-        );
-      }
+      setError(browserSignInErrorMessage(err, t));
     } finally {
       setLoading(false);
     }

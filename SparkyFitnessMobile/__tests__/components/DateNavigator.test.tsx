@@ -1,9 +1,10 @@
 import React from 'react';
 import { Dimensions } from 'react-native';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import DateNavigator from '../../src/components/DateNavigator';
 import i18n, { initializeI18n } from '../../src/localization/i18n';
+import { formatDate } from '../../src/utils/dateUtils';
 import { catalogText } from '../helpers/catalogText';
 
 describe('DateNavigator action', () => {
@@ -104,6 +105,39 @@ describe('DateNavigator action', () => {
     );
     fireEvent.press(action);
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  test('formats the date for the app language, not only Polish or English', async () => {
+    await act(async () => {
+      await i18n.changeLanguage('da');
+    });
+    try {
+      const { getByText } = render(
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 390, height: 844 },
+            insets: { top: 0, bottom: 0, left: 0, right: 0 },
+          }}
+        >
+          <DateNavigator
+            title="Diary"
+            selectedDate="2025-01-15"
+            onPreviousDay={jest.fn()}
+            onNextDay={jest.fn()}
+            onToday={jest.fn()}
+            onDatePress={jest.fn()}
+          />
+        </SafeAreaProvider>
+      );
+      expect(getByText(formatDate('2025-01-15', 'da-DK'))).toBeTruthy();
+      expect(formatDate('2025-01-15', 'da-DK')).not.toBe(
+        formatDate('2025-01-15', 'en-US')
+      );
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
   });
 
   test('exposes every date control as a named 44 point button', () => {

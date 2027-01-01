@@ -15,10 +15,10 @@ import Icon, { type IconName } from './Icon';
 export const TAB_BAR_HEIGHT = 56;
 
 const TAB_ICONS: Record<string, IconName> = {
+  Today: 'comment',
   Dashboard: 'tab-dashboard',
   Diary: 'book',
   Library: 'tab-library',
-  Settings: 'settings',
 };
 
 type CustomTabBarProps = BottomTabBarProps & {

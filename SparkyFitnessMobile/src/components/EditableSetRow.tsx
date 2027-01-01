@@ -395,6 +395,7 @@ function EditableSetRow({
           <Button
             variant="ghost"
             onPress={handleRemove}
+            accessibilityLabel={t('common.delete', { defaultValue: 'Delete' })}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             className="py-0 px-0"
           >

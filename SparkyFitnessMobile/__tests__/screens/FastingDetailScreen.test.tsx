@@ -33,6 +33,8 @@ jest.mock('../../src/hooks/useFasting', () => ({
     return { data: [], isLoading: false };
   },
   useDeleteFast: () => ({ mutate: jest.fn() }),
+  useFastingPreferences: () => ({ data: undefined }),
+  useUpdateFastingPreferences: () => ({ mutate: jest.fn() }),
 }));
 
 // Whether the fast's clock was asked to tick.

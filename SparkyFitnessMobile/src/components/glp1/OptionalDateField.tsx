@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, TouchableOpacity, View } from 'react-native';
+import { useAppLocale } from '../../localization';
 import CalendarSheet, { type CalendarSheetRef } from '../CalendarSheet';
 import { formatDateLabel, getTodayDate } from '../../utils/dateUtils';
 
@@ -17,8 +18,8 @@ const OptionalDateField: React.FC<OptionalDateFieldProps> = ({
   value,
   onChange,
 }) => {
-  const { t, i18n } = useTranslation();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const sheetRef = useRef<CalendarSheetRef>(null);
 
   return (

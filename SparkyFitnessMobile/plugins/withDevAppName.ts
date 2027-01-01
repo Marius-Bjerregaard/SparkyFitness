@@ -1,4 +1,4 @@
-// Dev builds show "DevSparkyFitness" under the app icon, so the dev and the
+// Dev builds show "DevSparkyFitness" (or EXPO_DEV_APP_NAME) under the app icon, so the dev and the
 // production app can sit side by side on one phone. Only the name people see
 // changes: the project, slug and bundle ids keep their values, because the
 // Xcode project and several plugins are named after them.
@@ -13,7 +13,10 @@ import {
   withStringsXml,
 } from 'expo/config-plugins';
 
-export const DEV_APP_NAME = 'DevSparkyFitness';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { DEV_APP_NAME } = require('../app.identifiers.js') as {
+  DEV_APP_NAME: string;
+};
 
 const withDevAppName: ConfigPlugin = (config) => {
   config = withInfoPlist(config, (innerConfig) => {

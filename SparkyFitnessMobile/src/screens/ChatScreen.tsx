@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import {
   View,
   Text,
+  AccessibilityInfo,
   ActivityIndicator,
   Alert,
   FlatList,
@@ -42,7 +43,6 @@ import {
   ThreadPrimitive,
   ComposerPrimitive,
   MessagePrimitive,
-  ErrorPrimitive,
   ActionBarPrimitive,
   useAui,
   useAuiEvent,
@@ -76,6 +76,7 @@ import ActionSheet, { type ActionSheetRef } from '../components/ActionSheet';
 import SafeImage from '../components/SafeImage';
 import ImageLightbox from '../components/ImageLightbox';
 import AskUserToolCard from '../components/chat/AskUserToolCard';
+import ChatErrorNotice from '../components/chat/ChatErrorNotice';
 import ToolCallCard from '../components/chat/ToolCallCard';
 import MealEstimateCard, {
   readMealEstimateToolResult,
@@ -96,7 +97,10 @@ import {
   proxyHeadersToRecord,
   type ServerConfig,
 } from '../services/storage';
-import { getAuthHeaders } from '../services/api/authService';
+import {
+  getAuthHeaders,
+  notifySessionExpired,
+} from '../services/api/authService';
 import { normalizeUrl } from '../services/api/apiClient';
 import { clearAllChatHistory } from '../services/api/chatApi';
 import { addLog } from '../services/LogService';
@@ -122,6 +126,7 @@ import {
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { useDeviceTimezone, useToday } from '../hooks/useDeviceClock';
 import { useAppLocale } from '../localization/i18n';
+import { describeChatError } from '../utils/chatErrorMessage';
 import { formatChatMessageTimestamp } from '../utils/chatTimestamp';
 import type { EntryTimeFormat } from '../utils/entryTimeDisplay';
 import type { RootStackScreenProps } from '../types/navigation';
@@ -148,6 +153,8 @@ const IOS_SMALL_NATIVE_HEADER_HEIGHT = 44;
 const CHAT_KEYBOARD_EXTRA_SPACING = 12;
 // How close (px) to the bottom still counts as "at the bottom" for auto-scroll.
 const SCROLL_PIN_THRESHOLD = 40;
+// The Copy and Retry captions are far smaller than a 44 pt touch target.
+const ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 };
 
 const EMPTY_HEADERS: Record<string, string> = {};
 function getDirectImageSource(uri: string) {
@@ -211,17 +218,20 @@ function useSparkyChatRuntime({
   const reportError = useCallback(
     (error: Error) => {
       addLog('Chat stream error', 'ERROR', [error?.message ?? String(error)]);
+      const { message, sessionExpired } = describeChatError(error, t);
       Toast.show({
         type: 'error',
         text1: t('chat.error', { defaultValue: 'Chat error' }),
-        text2:
-          error?.message ||
-          t('chat.errorRetry', {
-            defaultValue: 'Something went wrong. Tap retry to try again.',
-          }),
+        text2: message,
       });
+      // VoiceOver does not notice the error box appearing in the thread.
+      AccessibilityInfo.announceForAccessibility(message);
+      // The stream does not go through apiFetch, which does this elsewhere.
+      if (sessionExpired && serverConfig.authType === 'session') {
+        notifySessionExpired(serverConfig.id);
+      }
     },
-    [t]
+    [serverConfig, t]
   );
   const { begin, finish, handleError, stop } = useChatTurnRecovery(
     serverConfig,
@@ -307,9 +317,11 @@ function MessageBubble({
   timeFormat,
   onOpenLightbox,
   onClearChat,
+  onOpenAiSettings,
   readOnly,
 }: {
   onClearChat: () => void;
+  onOpenAiSettings: () => void;
   readOnly: boolean;
   role: MessageRole;
   timeFormat?: EntryTimeFormat | null;
@@ -324,12 +336,7 @@ function MessageBubble({
   );
   const isUser = role === 'user';
   const messageId = useAuiState((s) => s.message.id);
-  const [dangerBg, dangerIcon, dangerText, muted] = useCSSVariable([
-    '--color-bg-danger-subtle',
-    '--color-icon-danger',
-    '--color-text-danger-subtle',
-    '--color-text-muted',
-  ]) as [string, string, string, string];
+  const muted = useCSSVariable('--color-text-muted') as string;
 
   // "Thinking" window: an assistant message that's running but hasn't produced
   // any visible content yet (before the first token / tool call). Show the
@@ -378,7 +385,25 @@ function MessageBubble({
       .filter((uri): uri is string => Boolean(uri));
   }, [isUser, messageAttachments]);
 
-  const showBubble = !isUser || messageImageUris.length === 0 || hasText;
+  const failed = useAuiState(
+    (s) =>
+      s.message.status?.type === 'incomplete' &&
+      s.message.status.reason === 'error'
+  );
+  // A turn that failed before its first word has no content to put in a bubble.
+  const failedEmpty = useAuiState(
+    (s) =>
+      failed &&
+      !s.message.content.some(
+        (part) => part.type !== 'text' || part.text.trim().length > 0
+      )
+  );
+  const isLast = useAuiState((s) => s.message.isLast);
+  const canRetry = !isCoachMessage && !readOnly;
+
+  const showBubble = isUser
+    ? messageImageUris.length === 0 || hasText
+    : !failedEmpty;
   const showUserCopy = messageImageUris.length === 0 || hasText;
   const timestampLabel =
     chatTimestampsVisible && createdAtMs !== null && !isThinking
@@ -497,27 +522,15 @@ function MessageBubble({
       )}
 
       {/* Error box + actions sit below the bubble and only apply to assistant
-          messages. ErrorPrimitive.Root self-gates (renders null with no error). */}
+          messages. ChatErrorNotice renders nothing without an error and
+          brings its own Retry. */}
       <MessagePrimitive.If assistant>
         <CoachMessageFooter />
         <OutsideSourceLine onClearChat={onClearChat} />
-        <ErrorPrimitive.Root
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 6,
-            backgroundColor: dangerBg,
-            borderRadius: 12,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            marginTop: 6,
-          }}
-        >
-          <Icon name="alert-circle" size={16} color={dangerIcon} />
-          <ErrorPrimitive.Message
-            style={{ flex: 1, color: dangerText, fontSize: 13 }}
-          />
-        </ErrorPrimitive.Root>
+        <ChatErrorNotice
+          canRetry={canRetry && isLast}
+          onOpenAiSettings={onOpenAiSettings}
+        />
 
         {/* Actions appear under every settled (non-running) assistant message:
             Copy on all of them, Retry only on the latest non-coach reply (a
@@ -525,9 +538,12 @@ function MessageBubble({
             makes no sense), and only with a provider to answer it. */}
         <MessagePrimitive.If running={false}>
           <View className="flex-row gap-4 mt-1.5 ml-1">
-            {!isCoachMessage && !readOnly && (
+            {canRetry && !failed && (
               <MessagePrimitive.If last>
-                <ActionBarPrimitive.Reload>
+                <ActionBarPrimitive.Reload
+                  accessibilityRole="button"
+                  hitSlop={ACTION_HIT_SLOP}
+                >
                   <View className="flex-row items-center gap-1">
                     <Icon name="sync" size={15} color={muted} />
                     <Text className="text-text-secondary text-xs">
@@ -538,6 +554,8 @@ function MessageBubble({
               </MessagePrimitive.If>
             )}
             <ActionBarPrimitive.Copy
+              accessibilityRole="button"
+              hitSlop={ACTION_HIT_SLOP}
               copyToClipboard={(text) =>
                 Clipboard.setString(templateText ?? text)
               }
@@ -567,6 +585,8 @@ function MessageBubble({
         <MessagePrimitive.If user>
           <View className="flex-row justify-end mt-1.5 mr-1">
             <ActionBarPrimitive.Copy
+              accessibilityRole="button"
+              hitSlop={ACTION_HIT_SLOP}
               copyToClipboard={(text) => Clipboard.setString(text)}
             >
               {({ isCopied }) => (
@@ -1343,6 +1363,10 @@ function Composer({
             stopped so recognition can never continue invisibly after a send. */}
         <ThreadPrimitive.If running={false}>
           <ComposerPrimitive.Send
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.sendMessage', {
+              defaultValue: 'Send message',
+            })}
             disabled={recording || voiceBusy || pickerBusy ? true : undefined}
           >
             <View className="bg-accent-fill rounded-full w-10 h-10 items-center justify-center">
@@ -1354,6 +1378,10 @@ function Composer({
           <ComposerPrimitive.Cancel asChild>
             <Pressable
               onPress={onStop}
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.stopAnswer', {
+                defaultValue: 'Stop answer',
+              })}
               className="bg-accent-fill rounded-full w-10 h-10 items-center justify-center"
             >
               <Icon name="stop" size={18} color="#ffffff" />
@@ -1429,6 +1457,7 @@ function ChatThread({
   onRunningChange,
   autoFocusReady,
   onClearChat,
+  onOpenAiSettings,
 }: {
   coachId: string | null;
   /** No AI provider: coach messages can be read but not answered. */
@@ -1436,6 +1465,7 @@ function ChatThread({
   timeFormat?: EntryTimeFormat | null;
   connectComposer: ConnectComposer;
   onClearChat: () => void;
+  onOpenAiSettings: () => void;
   serverConfig: ServerConfig;
   onRecovered: (history: NonNullable<InitialMessages>, turnId: string) => void;
   settledTurnId?: string;
@@ -1569,6 +1599,7 @@ function ChatThread({
           )}
 
           <ThreadMessages
+            keyboardShouldPersistTaps="handled"
             ref={messagesRef}
             style={{ flex: 1 }}
             contentContainerStyle={{ padding: 16 }}
@@ -1582,6 +1613,7 @@ function ChatThread({
                 role={message.role}
                 timeFormat={timeFormat}
                 onClearChat={onClearChat}
+                onOpenAiSettings={onOpenAiSettings}
                 onOpenLightbox={openLightbox}
                 readOnly={readOnly}
               />
@@ -1617,38 +1649,99 @@ function ChatThread({
   );
 }
 
-function Centered({ text }: { text: string }) {
+function Centered({
+  text,
+  action,
+}: {
+  text: string;
+  action?: { label: string; onPress: () => void };
+}) {
   return (
-    <View className="flex-1 items-center justify-center p-8">
+    <View className="flex-1 items-center justify-center gap-4 p-8">
       <Text className="text-text-muted text-center text-base">{text}</Text>
+      {action && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={action.onPress}
+          className="min-h-11 justify-center rounded-lg border border-border-subtle bg-surface px-4 py-2 active:opacity-70"
+        >
+          <Text className="text-text-primary text-sm font-semibold">
+            {action.label}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }
 
-export default function ChatScreen({
-  navigation,
-  route,
-}: RootStackScreenProps<'Chat'>) {
+function ChatTitleBar({
+  running,
+  onClear,
+}: {
+  running: boolean;
+  /** Undefined while there is no server to clear the chat on. */
+  onClear: (() => void) | undefined;
+}) {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
+  // Clear chat is disabled while a stream runs so the server's in-flight
+  // onFinish save can't resurrect the exchange after the DELETE.
+  const header = useScreenHeader({
+    title: t('chat.title', { defaultValue: 'Sparky' }),
+    left: { kind: 'back' },
+    right: onClear
+      ? {
+          kind: 'icon',
+          sfSymbol: 'trash',
+          ionicon: 'trash-outline',
+          role: 'secondary',
+          disabled: running,
+          onPress: onClear,
+          accessibilityLabel: t('chat.clearAccessibility', {
+            defaultValue: 'Clear chat',
+          }),
+          identifier: 'chat-clear',
+        }
+      : null,
+  });
+  return <>{header}</>;
+}
+
+/**
+ * The whole conversation: history, composer and coach threads. The Chat screen
+ * puts a title bar above it and the Today tab puts the day's numbers there.
+ */
+export function ChatPane({
+  coachId: requestedCoachId,
+  onSelectCoach,
+  onOpenAiSettings,
+  header,
+  bottomInset,
+  keyboardVerticalOffset = CHAT_KEYBOARD_EXTRA_SPACING,
+  autoFocusReady,
+  returnCount = 0,
+  onTurnFinished,
+}: {
+  coachId: string | null;
+  onSelectCoach: (coachId: string | null) => void;
+  onOpenAiSettings: () => void;
+  /** Shown above the conversation in place of the title bar. */
+  header?: React.ReactNode;
+  bottomInset: number;
+  keyboardVerticalOffset?: number;
+  autoFocusReady: boolean;
+  /** Goes up each time the person comes back to a chat that stayed mounted, so
+   * messages written elsewhere meanwhile are shown. */
+  returnCount?: number;
+  onTurnFinished?: () => void;
+}) {
+  const { t } = useTranslation();
   const accent = useCSSVariable('--color-accent-primary') as string;
-  const usesNativeHeader = useNativeIOSHeadersActive();
   const queryClient = useQueryClient();
-  // The offset depends on which header is on screen. With the native stack
-  // header, the header sits above the KeyboardAvoidingView's frame, so the
-  // status-bar + header height has to be added back for the composer to land
-  // just above the keyboard. With the screen-owned header, that header lives
-  // inside the KAV's parent flow (and is already reflected in the KAV frame),
-  // so only a small breathing gap is needed — adding the header height there
-  // double-counts and leaves a large empty band above the keyboard.
-  const keyboardVerticalOffset = usesNativeHeader
-    ? insets.top + IOS_SMALL_NATIVE_HEADER_HEIGHT + CHAT_KEYBOARD_EXTRA_SPACING
-    : CHAT_KEYBOARD_EXTRA_SPACING;
 
   const [serverConfig, setServerConfig] = useState<ServerConfig | null>(null);
   const baseUrl = serverConfig ? normalizeUrl(serverConfig.url) : null;
   const coachesAvailable = useCoachesAvailable();
-  const coachId = coachesAvailable ? (route.params?.coachId ?? null) : null;
+  const coachId = coachesAvailable ? requestedCoachId : null;
   const [restoredHistory, setRestoredHistory] = useState<{
     messages: NonNullable<InitialMessages>;
     turnId: string;
@@ -1662,6 +1755,16 @@ export default function ChatScreen({
   }
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [running, setRunning] = useState(false);
+  const runningRef = useRef(false);
+  const handleRunningChange = useCallback(
+    (next: boolean) => {
+      const finished = runningRef.current && !next;
+      runningRef.current = next;
+      setRunning(next);
+      if (finished) onTurnFinished?.();
+    },
+    [onTurnFinished]
+  );
   // Remounting ChatThread by key resets the in-memory runtime (it ignores
   // `messages` changes after mount), so bump this to clear the thread.
   const [threadKey, setThreadKey] = useState(0);
@@ -1724,19 +1827,6 @@ export default function ChatScreen({
   });
   useVoicePreferencesRefresh(refetchPreferences, !!baseUrl);
 
-  // Gate the composer's autofocus on the push transition finishing so the
-  // keyboard doesn't animate in over the still-sliding screen (which renders it
-  // a dark grey until the screen settles). Tracked here — not in the composer —
-  // because the composer mounts behind a loading gate that can outlast the
-  // transition, missing a `transitionEnd` listener attached that late.
-  const [transitionComplete, setTransitionComplete] = useState(false);
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('transitionEnd', (e) => {
-      if (!e.data.closing) setTransitionComplete(true);
-    });
-    return unsubscribe;
-  }, [navigation]);
-
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -1769,6 +1859,35 @@ export default function ChatScreen({
   });
 
   const initialMessages = restoredHistory?.messages ?? historyData ?? [];
+
+  // The newest saved message when the thread on screen was seeded.
+  const seededNewestId = useRef<string | undefined>(undefined);
+  const newestInitialId = initialMessages.at(-1)?.id;
+  const threadMountKey = `${threadKey}:${coachId ?? ''}:${loadingHistory}`;
+  const seededMountKey = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (seededMountKey.current === threadMountKey) return;
+    seededMountKey.current = threadMountKey;
+    seededNewestId.current = newestInitialId;
+  }, [threadMountKey, newestInitialId]);
+
+  const handledReturn = useRef(returnCount);
+  useEffect(() => {
+    if (handledReturn.current === returnCount) return;
+    handledReturn.current = returnCount;
+    if (!baseUrl || runningRef.current) return;
+    let cancelled = false;
+    void refetchHistory().then(({ data }) => {
+      if (cancelled || runningRef.current || !data) return;
+      if (data.at(-1)?.id === seededNewestId.current) return;
+      recoveryDraft.current = activeComposer.current?.getState();
+      setRestoredHistory(undefined);
+      setThreadKey((k) => k + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [returnCount, baseUrl, refetchHistory]);
 
   const serviceConfigId = setting?.id ?? null;
   // Without a provider a coach's messages can still be read, not answered.
@@ -1872,41 +1991,22 @@ export default function ChatScreen({
     );
   }, [queryClient, serviceConfigId, startChatConversation, t]);
 
-  // Clear chat is disabled while a stream runs so the server's in-flight
-  // onFinish save can't resurrect the exchange after the DELETE.
-  const header = useScreenHeader({
-    title: t('chat.title', { defaultValue: 'Sparky' }),
-    left: { kind: 'back' },
-    right: baseUrl
-      ? {
-          kind: 'icon',
-          sfSymbol: 'trash',
-          ionicon: 'trash-outline',
-          role: 'secondary',
-          disabled: running,
-          onPress: handleClear,
-          accessibilityLabel: t('chat.clearAccessibility', {
-            defaultValue: 'Clear chat',
-          }),
-          identifier: 'chat-clear',
-        }
-      : null,
-  });
-
   return (
     <View
       className="flex-1 bg-background"
       style={{
-        paddingBottom: insets.bottom,
+        paddingBottom: bottomInset,
       }}
     >
-      {header}
+      {header ?? (
+        <ChatTitleBar
+          running={running}
+          onClear={baseUrl ? handleClear : undefined}
+        />
+      )}
 
       {coachesAvailable && (
-        <CoachThreadChips
-          activeCoachId={coachId}
-          onSelect={(next) => navigation.setParams({ coachId: next })}
-        />
+        <CoachThreadChips activeCoachId={coachId} onSelect={onSelectCoach} />
       )}
 
       {/* Padding shrinks the message list by the keyboard height so the composer
@@ -1933,10 +2033,14 @@ export default function ChatScreen({
           />
         ) : !serviceConfigId && !readOnly ? (
           <Centered
-            text={t('chat.noProvider', {
+            text={t('chat.noProviderSetUp', {
               defaultValue:
-                'No active AI provider. Configure one in the web app first.',
+                'No active AI service. Add one in AI settings to chat with Sparky.',
             })}
+            action={{
+              label: t('chat.openAiSettings', { defaultValue: 'AI settings' }),
+              onPress: onOpenAiSettings,
+            }}
           />
         ) : !conversationReady ? (
           <View className="flex-1 items-center justify-center">
@@ -1976,12 +2080,55 @@ export default function ChatScreen({
             }
             conversationId={chatConversationId}
             initialMessages={initialMessages}
-            onRunningChange={setRunning}
+            onRunningChange={handleRunningChange}
             onClearChat={handleClear}
-            autoFocusReady={transitionComplete}
+            onOpenAiSettings={onOpenAiSettings}
+            autoFocusReady={autoFocusReady}
           />
         )}
       </ChatKeyboardAvoidingView>
     </View>
+  );
+}
+
+export default function ChatScreen({
+  navigation,
+  route,
+}: RootStackScreenProps<'Chat'>) {
+  const insets = useSafeAreaInsets();
+  const usesNativeHeader = useNativeIOSHeadersActive();
+  // The offset depends on which header is on screen. With the native stack
+  // header, the header sits above the KeyboardAvoidingView's frame, so the
+  // status-bar + header height has to be added back for the composer to land
+  // just above the keyboard. With the screen-owned header, that header lives
+  // inside the KAV's parent flow (and is already reflected in the KAV frame),
+  // so only a small breathing gap is needed — adding the header height there
+  // double-counts and leaves a large empty band above the keyboard.
+  const keyboardVerticalOffset = usesNativeHeader
+    ? insets.top + IOS_SMALL_NATIVE_HEADER_HEIGHT + CHAT_KEYBOARD_EXTRA_SPACING
+    : CHAT_KEYBOARD_EXTRA_SPACING;
+
+  // Gate the composer's autofocus on the push transition finishing so the
+  // keyboard doesn't animate in over the still-sliding screen (which renders it
+  // a dark grey until the screen settles). Tracked here — not in the composer —
+  // because the composer mounts behind a loading gate that can outlast the
+  // transition, missing a `transitionEnd` listener attached that late.
+  const [transitionComplete, setTransitionComplete] = useState(false);
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('transitionEnd', (e) => {
+      if (!e.data.closing) setTransitionComplete(true);
+    });
+    return unsubscribe;
+  }, [navigation]);
+
+  return (
+    <ChatPane
+      coachId={route.params?.coachId ?? null}
+      onSelectCoach={(next) => navigation.setParams({ coachId: next })}
+      onOpenAiSettings={() => navigation.navigate('AiSettings')}
+      bottomInset={insets.bottom}
+      keyboardVerticalOffset={keyboardVerticalOffset}
+      autoFocusReady={transitionComplete}
+    />
   );
 }

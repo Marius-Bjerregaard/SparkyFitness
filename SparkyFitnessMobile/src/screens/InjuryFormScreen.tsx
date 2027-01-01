@@ -18,6 +18,7 @@ import {
   type InjuryArea,
   type InjurySide,
 } from '@workspace/shared';
+import { useAppLocale } from '../localization';
 import CalendarSheet, {
   type CalendarSheetRef,
 } from '../components/CalendarSheet';
@@ -40,7 +41,8 @@ const SIDED = INJURY_SIDES.filter((side) => side !== 'none');
 
 /** Add an injury, or edit the one passed as `injury`. */
 const InjuryFormScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const usesNativeHeader = useNativeIOSHeadersActive();
   const [textMuted] = useCSSVariable(['--color-text-muted']) as [string];
   const injury = route.params?.injury ?? null;
@@ -184,11 +186,7 @@ const InjuryFormScreen: React.FC<Props> = ({ navigation, route }) => {
             accessibilityRole="button"
           >
             <Text className="text-base text-text-primary">
-              {formatDateLabel(
-                startedOn,
-                t,
-                i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US'
-              )}
+              {formatDateLabel(startedOn, t, appLocale)}
             </Text>
           </TouchableOpacity>
         </View>

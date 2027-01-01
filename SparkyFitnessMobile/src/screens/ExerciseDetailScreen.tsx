@@ -21,6 +21,7 @@ import PagerView from 'react-native-pager-view';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCSSVariable } from 'uniwind';
+import { useAppLocale } from '../localization';
 import Button from '../components/ui/Button';
 import ImageLightbox from '../components/ImageLightbox';
 import ExerciseImageCrossfade, {
@@ -165,11 +166,9 @@ const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
   navigation,
   route,
 }) => {
-  const { t, i18n: translationI18n } = useTranslation();
+  const { t } = useTranslation();
   const energyUnit = useEnergyUnit();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const dateLocale = useAppLocale();
   const { item, updatedItem, hideWorkoutActions, selectionReturnKey } =
     route.params;
   const insets = useSafeAreaInsets();

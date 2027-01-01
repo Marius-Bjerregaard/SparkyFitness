@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { getAppLocale } from '../localization';
+import { getAppLocale, useAppLocale } from '../localization';
 import ShareRow from '../components/share/ShareRow';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedMealLabel } from '../constants/meals';
@@ -119,11 +119,9 @@ const EditLoggedMealScreen: React.FC<EditLoggedMealScreenProps> = ({
   navigation,
   route,
 }) => {
-  const { t, i18n: translationI18n } = useTranslation();
+  const { t } = useTranslation();
   const energyUnit = useEnergyUnit();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const dateLocale = useAppLocale();
   const { foodEntryMealId, initialMeal } = route.params;
   const insets = useSafeAreaInsets();
   const scrollDailyTotals = useWrapLiveDailyTotals();

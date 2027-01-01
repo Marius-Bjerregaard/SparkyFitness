@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { useAppLocale } from '../localization';
 import { useCoachesAvailable } from '../hooks/useCoaches';
 import { useTranslation } from 'react-i18next';
 import {
@@ -10,10 +11,7 @@ import {
 } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  useFocusEffect,
-  type CompositeScreenProps,
-} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useCSSVariable } from 'uniwind';
 import {
   useServerConnection,
@@ -31,14 +29,8 @@ import {
   shareDiagnosticReport,
   sanitizeQueryKey,
 } from '../services/diagnosticReportService';
-import {
-  useHideTabBarOnScroll,
-  useShowTabBarOnChange,
-} from '../hooks/useHideTabBarOnScroll';
-import { useHideNativeHeaderOnScroll } from '../hooks/useHideNativeHeaderOnScroll';
+import { useScreenHeader } from '../hooks/useScreenHeader';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
-import { useNativeIOSTabsActive } from '../services/nativeTabBarPreference';
-import { useVerticalBar } from '../hooks/useVerticalBar';
 import { loadLastSyncedTime } from '../services/storage';
 import { formatRelativeTime } from '../utils/dateUtils';
 import type { DiagnosticQueryState } from '../types/diagnosticReport';
@@ -49,25 +41,15 @@ import WatchConnectivity from '../../modules/watch-connectivity';
 import { useNfcSupport } from '../hooks/useNfcSupport';
 
 import type { SettingsSearchEntry } from '../settings/settingsSearchIndex';
-import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { RootStackParamList, TabParamList } from '../types/navigation';
+import type { RootStackScreenProps } from '../types/navigation';
 
-type SettingsScreenProps = CompositeScreenProps<
-  BottomTabScreenProps<TabParamList, 'Settings'>,
-  NativeStackScreenProps<RootStackParamList>
->;
+type SettingsScreenProps = RootStackScreenProps<'Settings'>;
 
 const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
-  const { t, i18n: translationI18n } = useTranslation();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const insets = useSafeAreaInsets();
-  const activeWorkoutBarPadding = useActiveWorkoutBarPadding();
-  const onTabBarScroll = useHideTabBarOnScroll();
-  const usesNativeTabs = useNativeIOSTabsActive();
-  const verticalBar = useVerticalBar();
+  const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');
 
   // Only offered with a watch paired: the settings do nothing without one.
   const { supported: nfcSupported } = useNfcSupport();
@@ -208,11 +190,9 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
     }
   };
 
-  useShowTabBarOnChange(`${searchQuery}|${isConnected}`);
-  useHideNativeHeaderOnScroll({
-    active: usesNativeTabs && !verticalBar,
-    enabled: true,
-    view: `${searchQuery}|${isConnected}`,
+  const header = useScreenHeader({
+    title: t('settings.title', { defaultValue: 'Settings' }),
+    left: { kind: 'back' },
   });
 
   const openSearchResult = ({ route, settingId }: SettingsSearchEntry) => {
@@ -225,35 +205,17 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
   };
 
   return (
-    <>
+    <View className="flex-1 bg-background">
+      {header}
       <ScrollView
         className="flex-1 bg-background"
-        style={[
-          { flex: 1 },
-          usesNativeTabs ? undefined : { paddingTop: insets.top },
-        ]}
         contentContainerStyle={{
-          ...(!usesNativeTabs ? { paddingTop: 0 } : null),
-          // Room under the large title beside a vertical bar.
-          ...(usesNativeTabs && verticalBar ? { paddingTop: 12 } : null),
-          paddingBottom: 80 + activeWorkoutBarPadding,
+          paddingBottom: insets.bottom + 32 + activeWorkoutBarPadding,
         }}
-        onScroll={onTabBarScroll}
-        scrollEventThrottle={16}
         // The first tap on a search result opens it, keyboard up or not.
         keyboardShouldPersistTaps="handled"
-        contentInsetAdjustmentBehavior={usesNativeTabs ? 'automatic' : 'never'}
-        automaticallyAdjustsScrollIndicatorInsets={usesNativeTabs}
       >
-        <View className={usesNativeTabs ? 'px-4 pb-4' : 'flex-1 p-4'}>
-          {!usesNativeTabs && (
-            <View className="mb-6">
-              <Text className="text-2xl font-bold text-text-primary">
-                {t('settings.title', { defaultValue: 'Settings' })}
-              </Text>
-            </View>
-          )}
-
+        <View className="p-4">
           <View className="-mx-4">
             <LibrarySearchBar
               value={searchQuery}
@@ -578,7 +540,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
         visible={showPrivacyModal}
         onClose={() => setShowPrivacyModal(false)}
       />
-    </>
+    </View>
   );
 };
 

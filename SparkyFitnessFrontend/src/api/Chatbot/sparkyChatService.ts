@@ -71,3 +71,14 @@ export const deleteChatMessage = (id: string): Promise<void> =>
   apiCall(`/chat/sparky-chat-history/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
+
+/**
+ * Stops the answer on the server; leaving the chat does not. The request
+ * outlives the page, so closing the tab right after Stop still stops it.
+ */
+export const stopChatTurn = (turnId: string): Promise<void> =>
+  apiCall(`/chat/turns/${turnId}/stop`, {
+    method: 'POST',
+    keepalive: true,
+    suppressErrorToast: true,
+  });

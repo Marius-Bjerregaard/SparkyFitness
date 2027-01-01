@@ -480,7 +480,8 @@
     "dashboard": "Dashboard",
     "add": "Add",
     "mealTypes": "Meal Types",
-    "journal": "Journal"
+    "journal": "Journal",
+    "today": "Today"
   },
   "familyDiary": {
     "title": "Family Diaries",
@@ -581,7 +582,8 @@
       "coaches": "Coaches",
       "immunizations": "Vaccine reminders",
       "cooking": "Cooking timers",
-      "bedtime": "Bedtime reminders"
+      "bedtime": "Bedtime reminders",
+      "chatAnswers": "Answers from Sparky"
     },
     "moodCheckin": {
       "title": "How are you feeling?",
@@ -681,6 +683,12 @@
       "title": "Wind down",
       "suggestionBody": "Suggested bedtime tonight: {{time}}.",
       "targetBody": "The bedtime in your settings is {{time}}."
+    },
+    "chatAnswer": {
+      "title": "Sparky has answered",
+      "body": "Open the chat to read the answer.",
+      "approvalTitle": "Sparky needs your OK",
+      "approvalBody": "Open the chat to say yes or no."
     }
   },
   "activeWorkout": {
@@ -1539,6 +1547,8 @@
     "connectTitle": "Connect to SparkyFitness",
     "signInWithPasskey": "Sign in with Passkey",
     "orSignInWith": "Or sign in with",
+    "optionsNotLoaded": "Could not load the sign-in options from this server, so an SSO button may be missing.",
+    "reloadOptions": "Load sign-in options again",
     "noMethods": "No standard sign-in methods are currently enabled on this server. Please use an API Key or contact an administrator.",
     "pasteUrl": "Paste URL from clipboard",
     "twoFactorTitle": "Two-Factor Authentication",
@@ -1562,6 +1572,8 @@
       "frontendUrlRequired": "Please enter your Frontend URL first.",
       "saveFailed": "Failed to save: {{message}}",
       "generic": "Authentication failed. Please try again.",
+      "browserNotFinished": "The sign-in was not finished in the browser. Try again. If this keeps happening, check that your account has access at your login provider.",
+      "browserRefused": "Your server refused the sign-in (error {{status}}). Its log says why; the login provider may be set up wrong or offline.",
       "connectionRetry": "Could not connect to server. Please try again.",
       "httpsRequiredEdit": "HTTPS is required for server connections. Please edit this configuration to use HTTPS.",
       "httpsRequiredServer": "Server connections require HTTPS."
@@ -5162,7 +5174,16 @@
         "description": "A stage often associated with increased autophagy"
       }
     },
-    "settings": "Fasting settings"
+    "settings": "Fasting settings",
+    "auto": {
+      "title": "Start automatically",
+      "hint": "The fast counts from your last meal and starts over when you eat again.",
+      "length": "Fasting and eating",
+      "lengthOption": "Fast {{fast}} hours, eat within {{eat}} hours",
+      "other": "Other",
+      "hours": "{{hours}} hours",
+      "otherLength": "Choose another length"
+    }
   },
   "exerciseDetail": {
     "duplicate": "Duplicate exercise",
@@ -6452,6 +6473,18 @@
     "title": "Sparky",
     "error": "Chat error",
     "errorRetry": "Something went wrong. Tap retry to try again.",
+    "errors": {
+      "connection": "Could not reach your server. Check your connection, then tap Retry.",
+      "signedOut": "Your server no longer accepts this login. Sign in again, then tap Retry.",
+      "tooLarge": "The message is too large for your server. Try with fewer photos.",
+      "apiKey": "The AI service has no valid API key. Check the key in AI settings, then tap Retry.",
+      "timedOut": "The AI service took too long to answer. Tap Retry.",
+      "service": "The AI service could not answer. Check its API key and model in AI settings, then tap Retry.",
+      "server": "Your server could not handle the message (error {{status}}). Tap Retry in a moment."
+    },
+    "openAiSettings": "AI settings",
+    "sendMessage": "Send message",
+    "stopAnswer": "Stop answer",
     "retry": "Retry",
     "placeholder": "Message Sparky…",
     "emptyPrompt": "Ask Sparky anything about your nutrition, exercise, or goals.",
@@ -6460,7 +6493,7 @@
     "clearFailed": "Could not clear chat",
     "clearAccessibility": "Clear chat",
     "noServer": "No active server config. Set one up in Settings first.",
-    "noProvider": "No active AI provider. Configure one in the web app first.",
+    "noProviderSetUp": "No active AI service. Add one in AI settings to chat with Sparky.",
     "copied": "Copied",
     "copy": "Copy",
     "timestamp": {
@@ -7918,6 +7951,8 @@
     "deleteTitle": "Delete Symptom Log",
     "deleteConfirm": "Are you sure you want to delete this entry?",
     "mapPerspective": "Left and right match your body",
+    "addTreatment": "Add treatment",
+    "removeTreatment": "Remove {{name}}",
     "addTreatmentPlaceholder": "Add medicine or relief method...",
     "saveFailed": "Failed to save symptom",
     "updateFailed": "Could not update the symptom log",
@@ -16874,5 +16909,16 @@
     "loadError": "Could not load tests.",
     "logNotSaved": "Could not save your log",
     "logNotSavedHint": "Save it, then start pregnancy tracking."
+  },
+  "today": {
+    "allNumbers": "All numbers",
+    "calories": "Calories",
+    "protein": "Protein",
+    "water": "Water",
+    "fast": {
+      "running": "Fasting for {{time}}",
+      "reached": "Fasting for {{time}}. You reached your goal.",
+      "goal": "Fasting for {{time}}. Goal at {{goal}}."
+    }
   }
 }

@@ -8,6 +8,7 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
+import { useAppLocale } from '../localization';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import { cardioTargetsText } from '../components/CardioSetTargets';
 import Icon from '../components/Icon';
@@ -46,7 +47,7 @@ const WorkoutPlanDetailScreen: React.FC<WorkoutPlanDetailScreenProps> = ({
   navigation,
   route,
 }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');
   const { runNavigationAction } = useNavigationActionGuard(navigation);
@@ -54,7 +55,7 @@ const WorkoutPlanDetailScreen: React.FC<WorkoutPlanDetailScreenProps> = ({
   const { workoutPlans } = useWorkoutPlans();
   const garminLinked = useGarminLinked();
   const sendPlanToGarmin = useSendStrengthPlanToGarmin();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const template = route.params.template;
   // The list query is the live source of truth; the route params go stale as
   // soon as the plan is edited or toggled somewhere else.

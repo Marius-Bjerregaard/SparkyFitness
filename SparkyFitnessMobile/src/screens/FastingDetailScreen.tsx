@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 import Toast from 'react-native-toast-message';
 
+import { useAppLocale } from '../localization';
 import Icon from '../components/Icon';
 import Button from '../components/ui/Button';
 import SegmentedControl from '../components/SegmentedControl';
@@ -21,6 +22,7 @@ import { FastingZoneBar } from '../components/FastingZoneBar';
 import { EatingWindowZoneBar } from '../components/EatingWindowZoneBar';
 import StatusView from '../components/StatusView';
 import FeatureOffView from '../components/FeatureOffView';
+import FastingAutoCard from '../components/FastingAutoCard';
 import FastingReport from '../components/FastingReport';
 import FastingProtocolSheet, {
   type FastingProtocolSheetRef,
@@ -82,10 +84,8 @@ const DetailRow: React.FC<{
 );
 
 const FastingDetailScreen: React.FC<Props> = ({ navigation }) => {
-  const { t, i18n: translationI18n } = useTranslation();
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const { t } = useTranslation();
+  const dateLocale = useAppLocale();
   const { preferences } = usePreferences();
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');
@@ -201,6 +201,7 @@ const FastingDetailScreen: React.FC<Props> = ({ navigation }) => {
       <Button
         variant="ghost"
         onPress={() => navigation.goBack()}
+        accessibilityLabel={t('common.back', { defaultValue: 'Back' })}
         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         className="py-0 px-0"
       >
@@ -518,6 +519,10 @@ const FastingDetailScreen: React.FC<Props> = ({ navigation }) => {
               </TouchableOpacity>
             </View>
 
+            <FastingAutoCard
+              onOpenSettings={() => navigation.navigate('FastingSettings')}
+            />
+
             {/* Stats row */}
             <View className="flex-row gap-3 mb-6">
               <FastingStatCard
@@ -660,6 +665,10 @@ const FastingDetailScreen: React.FC<Props> = ({ navigation }) => {
               </TouchableOpacity>
             )}
 
+            <FastingAutoCard
+              onOpenSettings={() => navigation.navigate('FastingSettings')}
+            />
+
             {/* Stats row */}
             <View className="flex-row gap-3 mb-6">
               <FastingStatCard
@@ -746,6 +755,10 @@ const FastingDetailScreen: React.FC<Props> = ({ navigation }) => {
                 {t('fastingDetail.startFast', { defaultValue: 'Start Fast' })}
               </Button>
             </View>
+
+            <FastingAutoCard
+              onOpenSettings={() => navigation.navigate('FastingSettings')}
+            />
 
             {/* Stats row (history is independent of an active fast) */}
             <View className="flex-row gap-3 mb-6">

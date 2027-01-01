@@ -7,6 +7,7 @@ import {
 import { randomUUID } from 'expo-crypto';
 import { fetch as expoFetch } from 'expo/fetch';
 import { AssistantChatTransport } from '@assistant-ui/react-ai-sdk';
+import { pendingHistoryTurn } from '@workspace/shared';
 import {
   getActiveServerConfig,
   proxyHeadersToRecord,
@@ -20,10 +21,15 @@ import {
   mapHistoryToInitialMessages,
 } from '../services/api/chatApi';
 import {
-  pendingHistoryTurn,
   recoverChatTurn,
   type TerminalChatTurn,
 } from '../services/api/chatTurnRecovery';
+import {
+  awaitChatAnswer,
+  chatAnswerArrived,
+  chatAnswersShown,
+  dropAwaitedChatTurn,
+} from '../services/chatAnswerTracker';
 
 type Seed = ReturnType<typeof mapHistoryToInitialMessages>;
 
@@ -230,6 +236,7 @@ export function useChatTurnRecovery(
       }
       if (history) {
         pending.current = undefined;
+        chatAnswerArrived(id);
         onRecovered(history, id);
       } else {
         missingPrompt.current = true;
@@ -279,17 +286,23 @@ export function useChatTurnRecovery(
     };
   }, [recover, retryStops]);
 
-  const begin = useCallback((recoverable: boolean) => {
-    reader.current?.abort();
-    reader.current = undefined;
-    interrupted.current = false;
-    terminal.current = undefined;
-    reportedRuntimeError.current = undefined;
-    disconnected.current = undefined;
-    missingPrompt.current = false;
-    pending.current = recoverable ? randomUUID() : undefined;
-    return pending.current;
-  }, []);
+  useEffect(() => void chatAnswersShown(seed), [seed]);
+
+  const begin = useCallback(
+    (recoverable: boolean) => {
+      reader.current?.abort();
+      reader.current = undefined;
+      interrupted.current = false;
+      terminal.current = undefined;
+      reportedRuntimeError.current = undefined;
+      disconnected.current = undefined;
+      missingPrompt.current = false;
+      pending.current = recoverable ? randomUUID() : undefined;
+      if (pending.current) awaitChatAnswer(pending.current, owner.id, coachId);
+      return pending.current;
+    },
+    [owner.id, coachId]
+  );
 
   const stop = useCallback(() => {
     const id = pending.current;
@@ -297,6 +310,7 @@ export function useChatTurnRecovery(
       if (!cancellationFor(owner, id))
         cancellations.add({ id, owner, sending: false, retryRequested: false });
       pending.current = undefined;
+      dropAwaitedChatTurn(id);
       reader.current?.abort();
     }
     retryStops();
@@ -312,6 +326,7 @@ export function useChatTurnRecovery(
         (isAbort && backgrounded.current)
       )
         return;
+      chatAnswerArrived(pending.current);
       pending.current = undefined;
     },
     []

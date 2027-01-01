@@ -7,7 +7,9 @@
 export class LoginError extends Error {
   constructor(
     message: string,
-    public statusCode?: number
+    public statusCode?: number,
+    /** Why a sign-in in the system browser gave no session. */
+    public reason?: 'notFinished' | 'unreachable'
   ) {
     super(message);
     this.name = 'LoginError';

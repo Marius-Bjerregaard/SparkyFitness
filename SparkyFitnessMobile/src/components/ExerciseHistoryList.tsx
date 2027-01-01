@@ -29,7 +29,7 @@ import {
 } from '../utils/workoutSession';
 import { RPE_TONE_VARS } from './ActiveWorkoutSetRow';
 import Icon from './Icon';
-import { formatLocalizedNumber } from '../localization';
+import { formatLocalizedNumber, useAppLocale } from '../localization';
 import { formatDateLabel } from '../utils/dateUtils';
 import ExerciseEffortCard from './ExerciseEffortCard';
 import { buildExerciseEffortSummary } from '../utils/exerciseEffort';
@@ -256,9 +256,7 @@ const SessionCard: React.FC<{
   const { t, i18n: translationI18n } = useTranslation();
   const energyUnit = useEnergyUnit();
   const textMuted = useCSSVariable('--color-text-muted') as string;
-  const dateLocale = translationI18n.language.startsWith('pl')
-    ? 'pl-PL'
-    : 'en-US';
+  const dateLocale = useAppLocale();
   // The history endpoint filters at the session level, so a preset session
   // still carries every exercise it contains — show only this exercise's sets.
   const entries =

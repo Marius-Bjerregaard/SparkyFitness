@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 import { labRangeStatus } from '@workspace/shared';
+import { useAppLocale } from '../localization';
 import Button from '../components/ui/Button';
 import Icon from '../components/Icon';
 import LabHistoryChart from '../components/labs/LabHistoryChart';
@@ -54,9 +55,9 @@ const NO_RANGE = { ref_range_low: null, ref_range_high: null };
 /** One marker: its range, a chart over time, and every result with delete. */
 const LabResultDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { marker: markerId, name } = route.params;
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const { markers, labels: namedLabels } = useLabMarkers();
   const catalogLabels = useLabMarkerLabels();
   const labels = namedLabels ?? catalogLabels;

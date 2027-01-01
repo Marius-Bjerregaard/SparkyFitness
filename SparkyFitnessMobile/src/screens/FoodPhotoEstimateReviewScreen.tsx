@@ -453,6 +453,7 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
     }
     navigation.navigate('LogEntry', {
       date,
+      entryTime: route.params.entryTime,
       mealTypeId: route.params.mealTypeId ?? undefined,
       photoUris: route.params.photoUris,
       mode: 'grouped',
@@ -559,6 +560,7 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
 
     navigation.navigate('LogEntry', {
       date,
+      entryTime: route.params.entryTime,
       mealTypeId: route.params.mealTypeId ?? undefined,
       photoUris: route.params.photoUris,
       mode: 'combined',

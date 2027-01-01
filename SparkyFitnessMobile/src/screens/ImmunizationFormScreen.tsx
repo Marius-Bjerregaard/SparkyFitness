@@ -15,6 +15,7 @@ import {
   compareDays,
   type CreateImmunizationBody,
 } from '@workspace/shared';
+import { useAppLocale } from '../localization';
 import CalendarSheet, {
   type CalendarSheetRef,
 } from '../components/CalendarSheet';
@@ -43,10 +44,10 @@ const orNull = (value: string): string | null => {
 
 /** Add a vaccine, or edit the one passed as `immunization`. */
 const ImmunizationFormScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const usesNativeHeader = useNativeIOSHeadersActive();
   const [textMuted] = useCSSVariable(['--color-text-muted']) as [string];
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const record = route.params?.immunization ?? null;
   const save = useSaveImmunization();
   const remove = useDeleteImmunization();

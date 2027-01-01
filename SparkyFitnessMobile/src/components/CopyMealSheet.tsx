@@ -1,3 +1,4 @@
+import { useAppLocale } from '../localization';
 import CopyTimeToggle from './CopyTimeToggle';
 import { useCopyTime } from '../hooks/useCopyTime';
 import {
@@ -112,10 +113,8 @@ const CopyMealSheet = forwardRef<CopyMealSheetRef, CopyMealSheetProps>(
   ({ isPending = false, onCopy, onCopyMany, entries }, ref) => {
     const move = entries?.kind === 'move';
     const copyEntries = entries?.kind === 'copy';
-    const { t, i18n: translationI18n } = useTranslation();
-    const dateLocale = translationI18n.language.startsWith('pl')
-      ? 'pl-PL'
-      : 'en-US';
+    const { t } = useTranslation();
+    const dateLocale = useAppLocale();
     const { presentation } = useCalendarPresentation();
     const bottomSheetRef = useRef<BottomSheetModal>(null);
     const { sheetStyle } = useSheetEdgeInsets();

@@ -15,7 +15,7 @@ import {
   framesForAngle,
 } from '@workspace/shared';
 import { useCSSVariable } from 'uniwind';
-import i18n from '../localization/i18n';
+import { useAppLocale } from '../localization/i18n';
 import Icon from '../components/Icon';
 import ProgressPhotoViewer from '../components/ProgressPhotoViewer';
 import SafeImage from '../components/SafeImage';
@@ -51,7 +51,7 @@ type Side = 'before' | 'after';
  */
 const ProgressPhotoCompareScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t } = useTranslation();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const dateLocale = useAppLocale();
   const [accentPrimary, mutedColor] = useCSSVariable([
     '--color-accent-primary',
     '--color-icon-decorative',

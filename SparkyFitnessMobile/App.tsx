@@ -196,6 +196,7 @@ import {
   SafeWarmupSettings,
   SafeTreadmillSettings,
   SafeHeartRateZonesSettings,
+  SafeSettings,
   SafeServerSettings,
   SafePasskeySettings,
   SafeChangePassword,
@@ -1766,6 +1767,11 @@ function AppContent() {
             options={createStackScreenOptions(t('screens.heartRateZonesSettings', { defaultValue: 'Heart Rate Zones' }), { headerBackTitle: t('navigation.settings', { defaultValue: 'Settings' }) })}
           />
           <Stack.Screen
+            name="Settings"
+            component={SafeSettings}
+            options={createStackScreenOptions(t('navigation.settings', { defaultValue: 'Settings' }), { headerBackButtonDisplayMode: 'minimal' })}
+          />
+          <Stack.Screen
             name="ServerSettings"
             component={SafeServerSettings}
             options={createStackScreenOptions(t('screens.serverSettings', { defaultValue: 'Server Settings' }), { headerBackTitle: t('navigation.settings', { defaultValue: 'Settings' }) })}
@@ -2067,7 +2073,15 @@ function SafeAreaToast() {
   // FullWindowOverlay hoists it above every window — matching how the app's
   // bottom sheets escape modal contexts. Android modal layering doesn't have
   // this problem, and FullWindowOverlay is a no-op there.
-  return Platform.OS === 'ios' ? <FullWindowOverlay>{toast}</FullWindowOverlay> : toast;
+  // The overlay is always there, and by default it counts as a modal, which hides
+  // the whole app behind it from VoiceOver.
+  return Platform.OS === 'ios' ? (
+    <FullWindowOverlay unstable_accessibilityContainerViewIsModal={false}>
+      {toast}
+    </FullWindowOverlay>
+  ) : (
+    toast
+  );
 }
 
 // iPhone Duo's vertical bar strip takes the leading or trailing edge and swaps

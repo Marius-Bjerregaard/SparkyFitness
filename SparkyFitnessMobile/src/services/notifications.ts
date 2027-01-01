@@ -52,6 +52,9 @@ export const MEDICATION_REMINDER_CHANNEL_ID = 'medication-reminders';
 export const CHALLENGES_CHANNEL_ID = 'challenges';
 export const COACHES_CHANNEL_ID = 'coaches';
 export const COACH_MESSAGE_KIND = 'coach-message';
+export const CHAT_ANSWERS_CHANNEL_ID = 'chat-answers';
+/** Marks the notification that Sparky has answered a chat message. */
+export const CHAT_ANSWER_KIND = 'chat-answer';
 const EXACT_ALARM_PROMPT_KEY = '@SparkyFitness/exactAlarmPromptShown';
 
 export function notificationCopy(
@@ -367,6 +370,17 @@ export async function ensureCoachesChannel(): Promise<void> {
   });
 }
 
+export async function ensureChatAnswersChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(CHAT_ANSWERS_CHANNEL_ID, {
+    name: notificationCopy(
+      'notifications.channels.chatAnswers',
+      'Answers from Sparky'
+    ),
+    importance: AndroidImportance.DEFAULT,
+  });
+}
+
 export async function ensureChallengesChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(CHALLENGES_CHANNEL_ID, {
@@ -494,23 +508,30 @@ export async function initNotifications(): Promise<void> {
             kind === MEDITATION_TIMER_KIND ||
             kind === COOKING_TIMER_KIND) &&
           AppState.currentState !== 'active';
+        // The answer is in the chat; only someone who left needs telling.
+        const isChatAnswer = kind === CHAT_ANSWER_KIND;
+        const showChatAnswer =
+          isChatAnswer && AppState.currentState !== 'active';
         return {
           shouldShowBanner:
             isMedReminder ||
             isMoodCheckin ||
             isCoachMessage ||
+            showChatAnswer ||
             restPingOwnsCue ||
             brushingPingOwnsCue,
           shouldShowList:
             isMedReminder ||
             isMoodCheckin ||
             isCoachMessage ||
+            showChatAnswer ||
             restPingOwnsCue ||
             brushingPingOwnsCue,
           // Muted only while the chime owns the cue, so the two never double up.
           shouldPlaySound: !(
             (isRestPing && willPlayRestCompleteSound()) ||
-            (kind === COOKING_TIMER_KIND && willPlayRestCompleteSound())
+            (kind === COOKING_TIMER_KIND && willPlayRestCompleteSound()) ||
+            (isChatAnswer && !showChatAnswer)
           ),
           shouldSetBadge: false,
         };

@@ -118,7 +118,7 @@ export function useAddSheetActions({
   presentCopyFromYesterday,
 }: AddSheetActionsArgs) {
   const { t } = useTranslation();
-  const lastActiveTabRef = useRef<NonAddTabName>('Dashboard');
+  const lastActiveTabRef = useRef<NonAddTabName>('Today');
   const addSheetDismissNavigationTimeoutRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
@@ -207,7 +207,7 @@ export function useAddSheetActions({
               text: t('common.goToSettings', {
                 defaultValue: 'Go to Settings',
               }),
-              onPress: () => navigateFromSheet('Tabs', { screen: 'Settings' }),
+              onPress: () => navigateFromSheet('Settings'),
             },
           ]
         );

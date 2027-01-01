@@ -1,6 +1,6 @@
 type Message = { role: string; metadata?: unknown };
 
-function turnIdOf(
+export function turnIdOf(
   message: Message,
   key: 'turnId' | 'pendingTurnId' = 'turnId'
 ) {

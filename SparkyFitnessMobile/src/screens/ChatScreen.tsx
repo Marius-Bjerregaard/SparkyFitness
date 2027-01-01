@@ -1673,30 +1673,74 @@ function Centered({
   );
 }
 
-export default function ChatScreen({
-  navigation,
-  route,
-}: RootStackScreenProps<'Chat'>) {
+function ChatTitleBar({
+  running,
+  onClear,
+}: {
+  running: boolean;
+  /** Undefined while there is no server to clear the chat on. */
+  onClear: (() => void) | undefined;
+}) {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
+  // Clear chat is disabled while a stream runs so the server's in-flight
+  // onFinish save can't resurrect the exchange after the DELETE.
+  const header = useScreenHeader({
+    title: t('chat.title', { defaultValue: 'Sparky' }),
+    left: { kind: 'back' },
+    right: onClear
+      ? {
+          kind: 'icon',
+          sfSymbol: 'trash',
+          ionicon: 'trash-outline',
+          role: 'secondary',
+          disabled: running,
+          onPress: onClear,
+          accessibilityLabel: t('chat.clearAccessibility', {
+            defaultValue: 'Clear chat',
+          }),
+          identifier: 'chat-clear',
+        }
+      : null,
+  });
+  return <>{header}</>;
+}
+
+/**
+ * The whole conversation: history, composer and coach threads. The Chat screen
+ * puts a title bar above it and the Today tab puts the day's numbers there.
+ */
+export function ChatPane({
+  coachId: requestedCoachId,
+  onSelectCoach,
+  onOpenAiSettings,
+  header,
+  bottomInset,
+  keyboardVerticalOffset = CHAT_KEYBOARD_EXTRA_SPACING,
+  autoFocusReady,
+  returnCount = 0,
+  onTurnFinished,
+}: {
+  coachId: string | null;
+  onSelectCoach: (coachId: string | null) => void;
+  onOpenAiSettings: () => void;
+  /** Shown above the conversation in place of the title bar. */
+  header?: React.ReactNode;
+  bottomInset: number;
+  keyboardVerticalOffset?: number;
+  autoFocusReady: boolean;
+  /** Goes up each time the person comes back to a chat that stayed mounted, so
+   * messages written elsewhere meanwhile are shown. */
+  returnCount?: number;
+  onTurnFinished?: () => void;
+}) {
+  const { t } = useTranslation();
   const accent = useCSSVariable('--color-accent-primary') as string;
-  const usesNativeHeader = useNativeIOSHeadersActive();
   const queryClient = useQueryClient();
-  // The offset depends on which header is on screen. With the native stack
-  // header, the header sits above the KeyboardAvoidingView's frame, so the
-  // status-bar + header height has to be added back for the composer to land
-  // just above the keyboard. With the screen-owned header, that header lives
-  // inside the KAV's parent flow (and is already reflected in the KAV frame),
-  // so only a small breathing gap is needed — adding the header height there
-  // double-counts and leaves a large empty band above the keyboard.
-  const keyboardVerticalOffset = usesNativeHeader
-    ? insets.top + IOS_SMALL_NATIVE_HEADER_HEIGHT + CHAT_KEYBOARD_EXTRA_SPACING
-    : CHAT_KEYBOARD_EXTRA_SPACING;
 
   const [serverConfig, setServerConfig] = useState<ServerConfig | null>(null);
   const baseUrl = serverConfig ? normalizeUrl(serverConfig.url) : null;
   const coachesAvailable = useCoachesAvailable();
-  const coachId = coachesAvailable ? (route.params?.coachId ?? null) : null;
+  const coachId = coachesAvailable ? requestedCoachId : null;
   const [restoredHistory, setRestoredHistory] = useState<{
     messages: NonNullable<InitialMessages>;
     turnId: string;
@@ -1710,6 +1754,16 @@ export default function ChatScreen({
   }
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [running, setRunning] = useState(false);
+  const runningRef = useRef(false);
+  const handleRunningChange = useCallback(
+    (next: boolean) => {
+      const finished = runningRef.current && !next;
+      runningRef.current = next;
+      setRunning(next);
+      if (finished) onTurnFinished?.();
+    },
+    [onTurnFinished]
+  );
   // Remounting ChatThread by key resets the in-memory runtime (it ignores
   // `messages` changes after mount), so bump this to clear the thread.
   const [threadKey, setThreadKey] = useState(0);
@@ -1772,19 +1826,6 @@ export default function ChatScreen({
   });
   useVoicePreferencesRefresh(refetchPreferences, !!baseUrl);
 
-  // Gate the composer's autofocus on the push transition finishing so the
-  // keyboard doesn't animate in over the still-sliding screen (which renders it
-  // a dark grey until the screen settles). Tracked here — not in the composer —
-  // because the composer mounts behind a loading gate that can outlast the
-  // transition, missing a `transitionEnd` listener attached that late.
-  const [transitionComplete, setTransitionComplete] = useState(false);
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('transitionEnd', (e) => {
-      if (!e.data.closing) setTransitionComplete(true);
-    });
-    return unsubscribe;
-  }, [navigation]);
-
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -1817,6 +1858,35 @@ export default function ChatScreen({
   });
 
   const initialMessages = restoredHistory?.messages ?? historyData ?? [];
+
+  // The newest saved message when the thread on screen was seeded.
+  const seededNewestId = useRef<string | undefined>(undefined);
+  const newestInitialId = initialMessages.at(-1)?.id;
+  const threadMountKey = `${threadKey}:${coachId ?? ''}:${loadingHistory}`;
+  const seededMountKey = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (seededMountKey.current === threadMountKey) return;
+    seededMountKey.current = threadMountKey;
+    seededNewestId.current = newestInitialId;
+  }, [threadMountKey, newestInitialId]);
+
+  const handledReturn = useRef(returnCount);
+  useEffect(() => {
+    if (handledReturn.current === returnCount) return;
+    handledReturn.current = returnCount;
+    if (!baseUrl || runningRef.current) return;
+    let cancelled = false;
+    void refetchHistory().then(({ data }) => {
+      if (cancelled || runningRef.current || !data) return;
+      if (data.at(-1)?.id === seededNewestId.current) return;
+      recoveryDraft.current = activeComposer.current?.getState();
+      setRestoredHistory(undefined);
+      setThreadKey((k) => k + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [returnCount, baseUrl, refetchHistory]);
 
   const serviceConfigId = setting?.id ?? null;
   // Without a provider a coach's messages can still be read, not answered.
@@ -1874,11 +1944,6 @@ export default function ChatScreen({
     startChatConversation,
   ]);
 
-  const openAiSettings = useCallback(
-    () => navigation.navigate('AiSettings'),
-    [navigation]
-  );
-
   const handleClear = useCallback(() => {
     Alert.alert(
       t('chat.clearConfirm.title', {
@@ -1925,41 +1990,22 @@ export default function ChatScreen({
     );
   }, [queryClient, serviceConfigId, startChatConversation, t]);
 
-  // Clear chat is disabled while a stream runs so the server's in-flight
-  // onFinish save can't resurrect the exchange after the DELETE.
-  const header = useScreenHeader({
-    title: t('chat.title', { defaultValue: 'Sparky' }),
-    left: { kind: 'back' },
-    right: baseUrl
-      ? {
-          kind: 'icon',
-          sfSymbol: 'trash',
-          ionicon: 'trash-outline',
-          role: 'secondary',
-          disabled: running,
-          onPress: handleClear,
-          accessibilityLabel: t('chat.clearAccessibility', {
-            defaultValue: 'Clear chat',
-          }),
-          identifier: 'chat-clear',
-        }
-      : null,
-  });
-
   return (
     <View
       className="flex-1 bg-background"
       style={{
-        paddingBottom: insets.bottom,
+        paddingBottom: bottomInset,
       }}
     >
-      {header}
+      {header ?? (
+        <ChatTitleBar
+          running={running}
+          onClear={baseUrl ? handleClear : undefined}
+        />
+      )}
 
       {coachesAvailable && (
-        <CoachThreadChips
-          activeCoachId={coachId}
-          onSelect={(next) => navigation.setParams({ coachId: next })}
-        />
+        <CoachThreadChips activeCoachId={coachId} onSelect={onSelectCoach} />
       )}
 
       {/* Padding shrinks the message list by the keyboard height so the composer
@@ -1992,7 +2038,7 @@ export default function ChatScreen({
             })}
             action={{
               label: t('chat.openAiSettings', { defaultValue: 'AI settings' }),
-              onPress: openAiSettings,
+              onPress: onOpenAiSettings,
             }}
           />
         ) : !conversationReady ? (
@@ -2033,13 +2079,55 @@ export default function ChatScreen({
             }
             conversationId={chatConversationId}
             initialMessages={initialMessages}
-            onRunningChange={setRunning}
+            onRunningChange={handleRunningChange}
             onClearChat={handleClear}
-            onOpenAiSettings={openAiSettings}
-            autoFocusReady={transitionComplete}
+            onOpenAiSettings={onOpenAiSettings}
+            autoFocusReady={autoFocusReady}
           />
         )}
       </ChatKeyboardAvoidingView>
     </View>
+  );
+}
+
+export default function ChatScreen({
+  navigation,
+  route,
+}: RootStackScreenProps<'Chat'>) {
+  const insets = useSafeAreaInsets();
+  const usesNativeHeader = useNativeIOSHeadersActive();
+  // The offset depends on which header is on screen. With the native stack
+  // header, the header sits above the KeyboardAvoidingView's frame, so the
+  // status-bar + header height has to be added back for the composer to land
+  // just above the keyboard. With the screen-owned header, that header lives
+  // inside the KAV's parent flow (and is already reflected in the KAV frame),
+  // so only a small breathing gap is needed — adding the header height there
+  // double-counts and leaves a large empty band above the keyboard.
+  const keyboardVerticalOffset = usesNativeHeader
+    ? insets.top + IOS_SMALL_NATIVE_HEADER_HEIGHT + CHAT_KEYBOARD_EXTRA_SPACING
+    : CHAT_KEYBOARD_EXTRA_SPACING;
+
+  // Gate the composer's autofocus on the push transition finishing so the
+  // keyboard doesn't animate in over the still-sliding screen (which renders it
+  // a dark grey until the screen settles). Tracked here — not in the composer —
+  // because the composer mounts behind a loading gate that can outlast the
+  // transition, missing a `transitionEnd` listener attached that late.
+  const [transitionComplete, setTransitionComplete] = useState(false);
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('transitionEnd', (e) => {
+      if (!e.data.closing) setTransitionComplete(true);
+    });
+    return unsubscribe;
+  }, [navigation]);
+
+  return (
+    <ChatPane
+      coachId={route.params?.coachId ?? null}
+      onSelectCoach={(next) => navigation.setParams({ coachId: next })}
+      onOpenAiSettings={() => navigation.navigate('AiSettings')}
+      bottomInset={insets.bottom}
+      keyboardVerticalOffset={keyboardVerticalOffset}
+      autoFocusReady={transitionComplete}
+    />
   );
 }

@@ -127,6 +127,26 @@ describe('notifications service', () => {
       expect(mockSetHandler).toHaveBeenCalledTimes(1);
     });
 
+    it('shows an answer from Sparky only to someone who left the app', async () => {
+      await initNotifications();
+      const handler = mockSetHandler.mock.calls[0][0]?.handleNotification;
+      const notification = {
+        request: { content: { data: { kind: 'chat-answer' } } },
+      } as unknown as Notifications.Notification;
+      setAppState('active');
+      expect(await handler?.(notification)).toMatchObject({
+        shouldShowBanner: false,
+        shouldShowList: false,
+        shouldPlaySound: false,
+      });
+      setAppState('inactive');
+      expect(await handler?.(notification)).toMatchObject({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+      });
+    });
+
     it('registers localized Android presentation in the current language', async () => {
       Object.defineProperty(Platform, 'OS', {
         get: () => 'android',

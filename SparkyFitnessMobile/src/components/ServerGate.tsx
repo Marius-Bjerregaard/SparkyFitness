@@ -33,7 +33,7 @@ export function ServerStatusView({
 
   const goToSettings = {
     label: t('serverStatus.goToSettings', { defaultValue: 'Go to Settings' }),
-    onPress: () => navigation.navigate('Tabs', { screen: 'Settings' }),
+    onPress: () => navigation.navigate('Settings'),
   };
 
   if (status === 'notConfigured') {

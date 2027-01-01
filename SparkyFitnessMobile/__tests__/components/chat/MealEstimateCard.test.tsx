@@ -88,6 +88,7 @@ const toolPart = (overrides: Record<string, unknown> = {}) => ({
     estimate,
     meal_type: 'lunch',
     entry_date: '2026-12-20',
+    entry_time: '18:15:00',
   },
   ...overrides,
 });
@@ -98,6 +99,7 @@ describe('readMealEstimateToolResult', () => {
     expect(read?.estimate.meal_summary).toBe('Chicken Cheddar Greens');
     expect(read?.mealType).toBe('lunch');
     expect(read?.entryDate).toBe('2026-12-20');
+    expect(read?.entryTime).toBe('18:15');
   });
 
   it('also reads the photo tool', () => {
@@ -170,6 +172,7 @@ describe('MealEstimateCard', () => {
         estimate: read!.estimate,
         request: {},
         date: '2026-12-20',
+        entryTime: '18:15',
         mealTypeId: 'mt-lunch',
       },
     });

@@ -196,6 +196,7 @@ import {
   SafeWarmupSettings,
   SafeTreadmillSettings,
   SafeHeartRateZonesSettings,
+  SafeSettings,
   SafeServerSettings,
   SafePasskeySettings,
   SafeChangePassword,
@@ -1764,6 +1765,11 @@ function AppContent() {
             name="HeartRateZonesSettings"
             component={SafeHeartRateZonesSettings}
             options={createStackScreenOptions(t('screens.heartRateZonesSettings', { defaultValue: 'Heart Rate Zones' }), { headerBackTitle: t('navigation.settings', { defaultValue: 'Settings' }) })}
+          />
+          <Stack.Screen
+            name="Settings"
+            component={SafeSettings}
+            options={createStackScreenOptions(t('navigation.settings', { defaultValue: 'Settings' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
             name="ServerSettings"

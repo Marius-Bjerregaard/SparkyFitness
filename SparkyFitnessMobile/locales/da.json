@@ -1,8 +1,9 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "SparkyFitness skal bruge adgang til dit kamera for at kunne scanne madvarernes stregkoder og etiketter.",
+    "NSCameraUsageDescription": "SparkyFitness bruger kameraet til at scanne stregkoder og varedeklarationer.",
     "NSHealthShareUsageDescription": "SparkyFitness læser sundhedsdata (såsom aktivitet, træning og kropsmål) for at vise dem i appen og synkronisere dem til din selvhostede SparkyFitness-server.",
-    "NSHealthUpdateUsageDescription": "SparkyFitness skriver den ernæring og væske, du logger i appen, til Apple Health, så de to holdes synkroniserede.",
-    "NSLocalNetworkUsageDescription": "SparkyFitness opretter forbindelse til selvhostede servere på dit lokale netværk."
+    "NSHealthUpdateUsageDescription": "SparkyFitness skriver det, du gemmer i appen, såsom mad, væske og træning, til Apple Health, så de to følges ad.",
+    "NSLocalNetworkUsageDescription": "SparkyFitness opretter forbindelse til selvhostede servere på dit lokale netværk.",
+    "NSLocationWhenInUseUsageDescription": "SparkyFitness bruger din placering til at gemme rute, distance og tempo på dine gåture, løb og cykelture."
   }
 }

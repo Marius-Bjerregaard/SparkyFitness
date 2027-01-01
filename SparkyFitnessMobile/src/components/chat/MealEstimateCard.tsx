@@ -1,6 +1,7 @@
 import {
   foodPhotoEstimateResponseSchema,
   isDayString,
+  toHourMinute,
   type FoodPhotoEstimateResponse,
 } from '@workspace/shared';
 import { useNavigation } from '@react-navigation/native';
@@ -24,6 +25,8 @@ interface MealEstimateToolResult {
   estimate: FoodPhotoEstimateResponse;
   mealType: string | null;
   entryDate: string | null;
+  /** When it was eaten (HH:mm), if the person said so. */
+  entryTime: string | null;
 }
 
 /**
@@ -49,7 +52,11 @@ export function readMealEstimateToolResult(
     typeof record.entry_date === 'string' && isDayString(record.entry_date)
       ? record.entry_date
       : null;
-  return { estimate: parsed.data, mealType, entryDate };
+  const entryTime =
+    typeof record.entry_time === 'string'
+      ? (toHourMinute(record.entry_time) ?? null)
+      : null;
+  return { estimate: parsed.data, mealType, entryDate, entryTime };
 }
 
 const MAX_LISTED_ITEMS = 6;
@@ -70,7 +77,7 @@ export default function MealEstimateCard({
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const energyUnit = useEnergyUnit();
   const { mealTypes, isLoading: mealTypesLoading } = useMealTypes();
-  const { estimate, mealType, entryDate } = result;
+  const { estimate, mealType, entryDate, entryTime } = result;
   const { totals } = estimate;
 
   const mealTypeId = mealType
@@ -91,6 +98,7 @@ export default function MealEstimateCard({
         estimate,
         request: {},
         ...(entryDate ? { date: entryDate } : {}),
+        ...(entryTime ? { entryTime } : {}),
         ...(mealTypeId ? { mealTypeId } : {}),
       },
     });

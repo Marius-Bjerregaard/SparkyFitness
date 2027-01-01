@@ -22,6 +22,7 @@ import {
 import { cancelMedicationRemindersForAccountChange } from '../../src/services/medicationReminderService';
 import { cancelImmunizationRemindersForAccountChange } from '../../src/services/immunizationReminderService';
 import { cancelSymptomNudgesForAccountChange } from '../../src/services/symptomReminderService';
+import { clearChatAnswersForAccountChange } from '../../src/services/chatAnswerTracker';
 import { cancelCoachNotificationsForAccountChange } from '../../src/services/coachNotificationService';
 import { beginAccountChange } from '../../src/offline/accountGeneration';
 import { subscribeAccountChanged } from '../../src/offline/events';
@@ -110,6 +111,9 @@ jest.mock('../../src/services/symptomReminderService', () => ({
 }));
 jest.mock('../../src/services/fuelingReminders', () => ({
   cancelFuelingSession: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock('../../src/services/chatAnswerTracker', () => ({
+  clearChatAnswersForAccountChange: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../../src/services/coachNotificationService', () => ({
   cancelCoachNotificationsForAccountChange: jest
@@ -350,6 +354,7 @@ describe('useAuth', () => {
       1
     );
     expect(cancelSymptomNudgesForAccountChange).toHaveBeenCalledTimes(1);
+    expect(clearChatAnswersForAccountChange).toHaveBeenCalledTimes(1);
     expect(cancelCoachNotificationsForAccountChange).toHaveBeenCalledTimes(1);
     const coachReadyGate = (
       cancelCoachNotificationsForAccountChange as jest.Mock

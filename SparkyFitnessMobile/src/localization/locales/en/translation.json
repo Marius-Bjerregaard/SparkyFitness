@@ -479,7 +479,8 @@
     "dashboard": "Dashboard",
     "add": "Add",
     "mealTypes": "Meal Types",
-    "journal": "Journal"
+    "journal": "Journal",
+    "today": "Today"
   },
   "familyDiary": {
     "title": "Family Diaries",
@@ -580,7 +581,8 @@
       "coaches": "Coaches",
       "immunizations": "Vaccine reminders",
       "cooking": "Cooking timers",
-      "bedtime": "Bedtime reminders"
+      "bedtime": "Bedtime reminders",
+      "chatAnswers": "Answers from Sparky"
     },
     "moodCheckin": {
       "title": "How are you feeling?",
@@ -680,6 +682,12 @@
       "title": "Wind down",
       "suggestionBody": "Suggested bedtime tonight: {{time}}.",
       "targetBody": "The bedtime in your settings is {{time}}."
+    },
+    "chatAnswer": {
+      "title": "Sparky has answered",
+      "body": "Open the chat to read the answer.",
+      "approvalTitle": "Sparky needs your OK",
+      "approvalBody": "Open the chat to say yes or no."
     }
   },
   "activeWorkout": {
@@ -5157,7 +5165,16 @@
         "description": "A stage often associated with increased autophagy"
       }
     },
-    "settings": "Fasting settings"
+    "settings": "Fasting settings",
+    "auto": {
+      "title": "Start automatically",
+      "hint": "The fast counts from your last meal and starts over when you eat again.",
+      "length": "Fasting and eating",
+      "lengthOption": "Fast {{fast}} hours, eat within {{eat}} hours",
+      "other": "Other",
+      "hours": "{{hours}} hours",
+      "otherLength": "Choose another length"
+    }
   },
   "exerciseDetail": {
     "duplicate": "Duplicate exercise",
@@ -16867,5 +16884,16 @@
     "loadError": "Could not load tests.",
     "logNotSaved": "Could not save your log",
     "logNotSavedHint": "Save it, then start pregnancy tracking."
+  },
+  "today": {
+    "allNumbers": "All numbers",
+    "calories": "Calories",
+    "protein": "Protein",
+    "water": "Water",
+    "fast": {
+      "running": "Fasting for {{time}}",
+      "reached": "Fasting for {{time}}. You reached your goal.",
+      "goal": "Fasting for {{time}}. Goal at {{goal}}."
+    }
   }
 }

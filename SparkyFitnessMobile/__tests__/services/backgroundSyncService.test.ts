@@ -48,6 +48,7 @@ import {
   notifyNewCoachMessages,
   waitForCoachIdentityReady,
 } from '../../src/services/coachNotificationService';
+import { notifyAwaitedChatAnswers } from '../../src/services/chatAnswerNotificationService';
 import { currentServerId } from '../../src/services/notificationServerScope';
 import {
   __resetAppPreferencesStoreForTests,
@@ -115,6 +116,9 @@ jest.mock('../../src/services/symptomReminderService', () => ({
   stopSymptomNudges: jest.fn(() => Promise.resolve()),
 }));
 
+jest.mock('../../src/services/chatAnswerNotificationService', () => ({
+  notifyAwaitedChatAnswers: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock('../../src/services/coachNotificationService', () => ({
   notifyNewCoachMessages: jest.fn(() => Promise.resolve(0)),
   cancelCoachNotifications: jest.fn(() => Promise.resolve()),
@@ -2490,6 +2494,11 @@ describe('performBackgroundSync (via triggerManualSync)', () => {
 
     afterEach(() => {
       mockCurrentServerId.mockResolvedValue(null);
+    });
+
+    test('looks for awaited chat answers with no health metric or coach on', async () => {
+      await triggerManualSync();
+      expect(notifyAwaitedChatAnswers).toHaveBeenCalledTimes(1);
     });
 
     test('runs after i18n init and shares feature choices even when no health metrics are enabled', async () => {

@@ -1,0 +1,9 @@
+# Opens the app fresh on its start tab. Every flow after the login begins here,
+# so each one can be run on its own.
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: 'Diary|Dagbog'
+    timeout: 60000

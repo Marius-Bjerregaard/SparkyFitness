@@ -1,0 +1,11 @@
+appId: ${APP_ID}
+---
+- runFlow: parts/open.yaml
+- tapOn: 'Settings|Indstillinger'
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 07-settings-1
+- scroll
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 07-settings-2

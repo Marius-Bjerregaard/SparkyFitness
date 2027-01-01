@@ -1,0 +1,8 @@
+# The sheet behind the + button.
+appId: ${APP_ID}
+---
+- runFlow: parts/open.yaml
+- tapOn: 'Add|Tilføj'
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 08-add

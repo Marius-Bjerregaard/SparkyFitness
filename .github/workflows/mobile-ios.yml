@@ -1,0 +1,211 @@
+name: Mobile iOS
+
+# Builds the app in SparkyFitnessMobile/ for a simulator in the Release
+# configuration, uses it against a real server with a mock AI service, and keeps
+# the pictures as an artifact. The flows are in SparkyFitnessMobile/.maestro/.
+#
+# The run itself never ends as failed, so it sends no mail. result.txt in the
+# artifact, which the last step also prints, says how it went.
+on:
+  push:
+    paths:
+      - "SparkyFitnessMobile/**"
+      - "shared/**"
+      - ".github/workflows/mobile-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Build and try the app
+    runs-on: macos-26
+    timeout-minutes: 150
+    continue-on-error: true
+    env:
+      APP: /tmp/app/SparkyFitness.app
+      OUT: /tmp/pictures
+      SPARKY_TEST_DIR: /tmp/sparkytest
+      MAESTRO_VERSION: 2.14.0
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Everything the native part of the app is made of. While none of it
+      # changes, the last build is used again with new JavaScript in it.
+      - name: Look for a finished native build
+        id: native
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/app
+          key: >-
+            mobile-ios-v1-${{ hashFiles(
+            'pnpm-lock.yaml', 'patches/**',
+            'SparkyFitnessMobile/package.json',
+            'SparkyFitnessMobile/app.json',
+            'SparkyFitnessMobile/app.config.ts',
+            'SparkyFitnessMobile/app.identifiers.js',
+            'SparkyFitnessMobile/react-native.config.js',
+            'SparkyFitnessMobile/plugins/**',
+            'SparkyFitnessMobile/targets/**',
+            'SparkyFitnessMobile/modules/**',
+            'SparkyFitnessMobile/assets/**',
+            'SparkyFitnessMobile/locales/**',
+            'SparkyFitnessMobile/src/localization/localeRegistry.*') }}
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+
+      - name: Install the packages
+        id: install
+        timeout-minutes: 15
+        run: >-
+          pnpm install --frozen-lockfile --filter "."
+          --filter "sparkyfitnessserver..." --filter "sparkyfitnessmobile..."
+
+      - name: Start the test server
+        id: server
+        timeout-minutes: 10
+        run: |
+          brew install --quiet postgresql@17
+          export PATH="$(brew --prefix postgresql@17)/bin:$PATH"
+          sudo systemsetup -settimezone Europe/Copenhagen >/dev/null 2>&1 || true
+          SparkyFitnessMobile/testserver/start.sh
+
+      - name: Build the app
+        id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.native.outputs.cache-hit != 'true' }}
+        timeout-minutes: 75
+        working-directory: SparkyFitnessMobile
+        run: |
+          xcodebuild -version
+          npx expo prebuild --platform ios
+          set -o pipefail
+          SECONDS=0
+          # Signed for this machine only, which needs no Apple account. Without
+          # a signature the app could not use its keychain and app group.
+          xcodebuild build -workspace ios/SparkyFitness.xcworkspace \
+            -scheme SparkyFitness -configuration Release \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -derivedDataPath /tmp/derived CODE_SIGN_IDENTITY=- \
+            2>&1 | tee /tmp/xcodebuild.log | xcbeautify --quieter
+          echo "xcodebuild took $((SECONDS / 60)) minutes"
+          mkdir -p /tmp/app
+          ditto /tmp/derived/Build/Products/Release-iphonesimulator/SparkyFitness.app "$APP"
+
+      - name: Keep the native build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/app
+          key: ${{ steps.native.outputs.cache-primary-key }}
+
+      - name: Put new JavaScript in the finished build
+        id: bundle
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.native.outputs.cache-hit == 'true' }}
+        timeout-minutes: 15
+        working-directory: SparkyFitnessMobile
+        run: |
+          npx expo export:embed --platform ios --dev false --bytecode \
+            --entry-file index.js --bundle-output "$APP/main.jsbundle" \
+            --assets-dest "$APP"
+          codesign --force --sign - \
+            --preserve-metadata=identifier,entitlements,flags "$APP"
+
+      - name: Install the app in a Danish simulator
+        id: simulator
+        timeout-minutes: 15
+        run: |
+          id="$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          found = [
+              ([int(n) for n in re.findall(r"\d+", runtime)], device["udid"])
+              for runtime, devices in json.load(sys.stdin)["devices"].items()
+              for device in devices
+              if ".iOS-" in runtime and device["name"] == "iPhone 17 Pro"
+          ]
+          print(max(found)[1])')"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id"
+          xcrun simctl spawn "$id" defaults write -g AppleLanguages -array da-DK
+          xcrun simctl spawn "$id" defaults write -g AppleLocale da_DK
+          xcrun simctl shutdown "$id"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id"
+          xcrun simctl keychain "$id" add-root-cert "$SPARKY_TEST_DIR/cert.pem"
+          xcrun simctl install "$id" "$APP"
+
+      - name: Install Maestro
+        id: maestro
+        timeout-minutes: 5
+        run: |
+          curl -fsSL --retry 3 -o /tmp/maestro.zip \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          shasum -a 256 /tmp/maestro.zip
+          unzip -q /tmp/maestro.zip -d /tmp
+          echo /tmp/maestro/bin >>"$GITHUB_PATH"
+
+      - name: Use the app
+        id: flows
+        timeout-minutes: 40
+        run: SparkyFitnessMobile/.maestro/run.sh "$OUT"
+
+      - name: Gather the logs
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          mkdir -p "$OUT"
+          cp /tmp/xcodebuild.log "$OUT/" || true
+          cp "$SPARKY_TEST_DIR"/*.log "$OUT/" || true
+          cp ~/Library/Logs/DiagnosticReports/SparkyFitness*.ips "$OUT/" || true
+          xcrun simctl spawn booted log show --last 30m --style compact \
+            --predicate 'process == "SparkyFitness"' >"$OUT/simulator.log" || true
+          grep -E 'error:' /tmp/xcodebuild.log | sort -u | head -40 || true
+          tail -40 "$OUT/server.log" || true
+          SparkyFitnessMobile/testserver/pictures.sh "$OUT"
+
+      - name: Write the result
+        if: ${{ !cancelled() }}
+        env:
+          NATIVE: ${{ steps.native.outputs.cache-hit == 'true' && 'used again' || 'built' }}
+          INSTALL: ${{ steps.install.outcome }}
+          SERVER: ${{ steps.server.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+          BUNDLE: ${{ steps.bundle.outcome }}
+          SIMULATOR: ${{ steps.simulator.outcome }}
+          MAESTRO: ${{ steps.maestro.outcome }}
+          FLOWS: ${{ steps.flows.outcome }}
+        run: |
+          mkdir -p "$OUT"
+          {
+            if [ "$FLOWS" = success ]; then echo "GREEN"; else echo "RED"; fi
+            echo "native part: $NATIVE"
+            echo "install: $INSTALL"
+            echo "server: $SERVER"
+            echo "build: $BUILD"
+            echo "bundle: $BUNDLE"
+            echo "simulator: $SIMULATOR"
+            echo "maestro: $MAESTRO"
+            echo "flows: $FLOWS"
+            cat "$OUT/flows.txt" 2>/dev/null || true
+          } | tee "$OUT/result.txt"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures
+          path: /tmp/pictures
+          retention-days: 14

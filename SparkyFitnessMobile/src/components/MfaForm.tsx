@@ -59,11 +59,13 @@ export const PrimaryButton = ({
   onPress,
   loading,
   disabled,
+  testID,
 }: {
   label: string;
   onPress: () => void;
   loading: boolean;
   disabled?: boolean;
+  testID?: string;
 }) => {
   const isDisabled = disabled ?? loading;
   return (
@@ -72,6 +74,7 @@ export const PrimaryButton = ({
       onPress={onPress}
       disabled={isDisabled}
       loading={loading}
+      testID={testID}
       textClassName="text-[17px]"
     >
       {label}

@@ -687,6 +687,7 @@ export default function OnboardingScreen({ navigation }: Props) {
                 UnfocusedInputEcho renders the value on top; see FormInput.tsx. */}
             <TextInput
               ref={serverUrlInputRef}
+              testID="onboarding-server-url"
               className="p-2.5 text-base text-text-primary"
               style={[
                 { lineHeight: 20 },
@@ -729,6 +730,7 @@ export default function OnboardingScreen({ navigation }: Props) {
       {/* Actions */}
       <View className="mt-2">
         <PrimaryButton
+          testID="onboarding-next"
           label={t('common.next', { defaultValue: 'Next' })}
           onPress={handleNext}
           loading={checkingUrl}
@@ -885,6 +887,7 @@ export default function OnboardingScreen({ navigation }: Props) {
                   <FormInput
                     // i18n-audit-ignore-next-line hardcoded-ui-text -- email format example is language-neutral technical input guidance.
                     placeholder="email@example.com"
+                    testID="onboarding-email"
                     value={email}
                     onChangeText={setEmail}
                     autoCapitalize="none"
@@ -900,6 +903,7 @@ export default function OnboardingScreen({ navigation }: Props) {
                     placeholder={t('auth.passwordPlaceholder', {
                       defaultValue: 'Password',
                     })}
+                    testID="onboarding-password"
                     value={password}
                     onChangeText={setPassword}
                     secureTextEntry
@@ -1070,6 +1074,7 @@ export default function OnboardingScreen({ navigation }: Props) {
             <ErrorBanner message={error} />
             {(authTab === 'apiKey' || hasEmail) && (
               <PrimaryButton
+                testID="onboarding-connect"
                 label={t('auth.connect', { defaultValue: 'Connect' })}
                 onPress={handleConnect}
                 loading={loading}

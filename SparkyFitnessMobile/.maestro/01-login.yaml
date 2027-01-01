@@ -1,0 +1,41 @@
+# From a fresh install to the start tab.
+appId: ${APP_ID}
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: onboarding-server-url
+    timeout: 90000
+- tapOn:
+    id: onboarding-server-url
+- inputText: ${SERVER_URL}
+- takeScreenshot: 01-login-server
+# Return puts the keyboard away.
+- pressKey: Enter
+- tapOn:
+    id: onboarding-next
+- extendedWaitUntil:
+    visible:
+      id: onboarding-email
+    timeout: 30000
+- tapOn:
+    id: onboarding-email
+- inputText: ${EMAIL}
+- pressKey: Enter
+- tapOn:
+    id: onboarding-password
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- takeScreenshot: 01-login-person
+- tapOn:
+    id: onboarding-connect
+# iOS may offer to save the password.
+- tapOn:
+    text: 'Not Now|Ikke nu'
+    optional: true
+- extendedWaitUntil:
+    visible: 'Diary|Dagbog'
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 01-login-done

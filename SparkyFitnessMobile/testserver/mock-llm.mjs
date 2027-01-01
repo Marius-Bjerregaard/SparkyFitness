@@ -55,7 +55,7 @@ const estimate = {
 function answer(messages) {
   // The server first asks which topics a message is about, to pick its tools.
   if (textOf(messages[0]?.content).includes('Available domains:'))
-    return { text: 'food, goals' };
+    return { text: 'food, goals, vision' };
   // The server asks for the nutrition of a described meal on its own.
   if (messages.some((m) => textOf(m.content).includes('User description:')))
     return { text: JSON.stringify(estimate) };

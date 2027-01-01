@@ -313,7 +313,10 @@
     },
     "sparkyChatInterface": {
       "chatError": "Chat Error",
-      "failedToProcessMessagePlease": "Failed to process message. Please check your AI service settings."
+      "failedToProcessMessagePlease": "Failed to process message. Please check your AI service settings.",
+      "notSent": "Your message did not reach the server. Please send it again.",
+      "unreachable": "No connection to the server. Open the chat again later to see whether an answer came.",
+      "stopFailed": "The server could not be reached, so the answer may still be on its way."
     },
     "approval": {
       "title": "Allow this step?",

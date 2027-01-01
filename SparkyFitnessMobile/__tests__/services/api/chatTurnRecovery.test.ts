@@ -1,7 +1,5 @@
-import {
-  pendingHistoryTurn,
-  recoverChatTurn,
-} from '../../../src/services/api/chatTurnRecovery';
+import { pendingHistoryTurn } from '@workspace/shared';
+import { recoverChatTurn } from '../../../src/services/api/chatTurnRecovery';
 
 const id = 'c37bc122-75db-4e57-aac0-e58bfff12131';
 const user = { role: 'user', metadata: { turnId: id } };

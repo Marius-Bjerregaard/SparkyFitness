@@ -12,6 +12,9 @@ const IOS_APP_GROUP_PROD =
   process.env.IOS_APP_GROUP_PROD ||
   'group.com.SparkyApps.SparkyFitnessMobile.shared';
 
+/** What a dev build is called under its icon. */
+const DEV_APP_NAME = process.env.EXPO_DEV_APP_NAME || 'DevSparkyFitness';
+
 const isDevVariant = () => {
   const env = process.env.APP_VARIANT || 'dev';
   return env === 'dev' || env === 'development';
@@ -21,6 +24,7 @@ const getIosAppGroup = () =>
   isDevVariant() ? IOS_APP_GROUP_DEV : IOS_APP_GROUP_PROD;
 
 module.exports = {
+  DEV_APP_NAME,
   DEV_BUNDLE_IDENTIFIER,
   IOS_APP_GROUP_DEV,
   IOS_APP_GROUP_PROD,

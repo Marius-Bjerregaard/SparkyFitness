@@ -1,6 +1,7 @@
 const {
   getIosAppGroup,
   isDevVariant,
+  DEV_APP_NAME,
   DEV_BUNDLE_IDENTIFIER,
 } = require('../../app.identifiers.js');
 const fs = require('fs');
@@ -55,7 +56,7 @@ module.exports = (config) => {
     type: 'watch-widget',
     name: 'SparkyFitnessWatchWidget',
     // Dev builds read "DevSparkyFitness" so they differ from the production app.
-    ...(isDev ? { displayName: 'DevSparkyFitness' } : {}),
+    ...(isDev ? { displayName: DEV_APP_NAME } : {}),
     // Convention: "<watch-app-bundle-id>.watch-widget", same relationship
     // targets/widget has to the phone app.
     bundleIdentifier: isDev

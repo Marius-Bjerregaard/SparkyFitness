@@ -1,6 +1,7 @@
 const {
   getIosAppGroup,
   isDevVariant,
+  DEV_APP_NAME,
   DEV_BUNDLE_IDENTIFIER,
 } = require('../../app.identifiers.js');
 const fs = require('fs');
@@ -70,7 +71,7 @@ module.exports = (config) => {
     type: 'widget',
     name: 'CalorieTracker',
     // Dev builds read "DevSparkyFitness" so they differ from the production app.
-    ...(isDev ? { displayName: 'DevSparkyFitness' } : {}),
+    ...(isDev ? { displayName: DEV_APP_NAME } : {}),
     bundleIdentifier: isDev
       ? `${DEV_BUNDLE_IDENTIFIER}.widget`
       : 'com.SparkyApps.SparkyFitnessMobile.widget',

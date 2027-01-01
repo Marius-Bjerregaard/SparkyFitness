@@ -85,7 +85,7 @@ The debug build loads the Mac's JavaScript, so the phone must keep a route to th
 
 To test a server that requires a client certificate (mTLS), see [Client Certificates](../docs/src/mobile-app/client-certificates.md). That includes the extra certificate install the phone's browser needs for SSO and passkey sign-in.
 
-Dev builds install as **DevSparkyFitness**, next to the store app. Tapping an NFC tag opens a dev build only when it is built with `ENABLE_NFC_LINKS=1` in `.env`, and the tag site (`SparkyFitnessTag/`) lists that app's ID, as it does for the store app and the maintainer's dev build:
+Dev builds install as **DevSparkyFitness**, next to the store app. Set `EXPO_DEV_APP_NAME` in `.env` for another name. Tapping an NFC tag opens a dev build only when it is built with `ENABLE_NFC_LINKS=1` in `.env`, and the tag site (`SparkyFitnessTag/`) lists that app's ID, as it does for the store app and the maintainer's dev build:
 
 - **iPhone:** the build must also be signed with a paid Apple team.
 - **Android 15 and older:** the app's own NFC filter also opens a tapped tag.

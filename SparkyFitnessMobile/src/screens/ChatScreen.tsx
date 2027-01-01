@@ -1599,6 +1599,7 @@ function ChatThread({
           )}
 
           <ThreadMessages
+            keyboardShouldPersistTaps="handled"
             ref={messagesRef}
             style={{ flex: 1 }}
             contentContainerStyle={{ padding: 16 }}

@@ -63,6 +63,8 @@ public final class ChatStore {
     private var needsReload = false
     /// Failed and stopped turns this phone saw all of, and which logged nothing.
     private var harmless: Set<String> = []
+    /// Stopped turns this phone saw all of, and where everything was saved.
+    private var saved: Set<String> = []
     private var turn: Turn?
     private var work: Task<Void, Never>?
     /// The turn whose answer is arriving right now.
@@ -196,7 +198,11 @@ public final class ChatStore {
         memory.doubtful.removeAll(where: ids.contains)
         if memory.unsent != nil || memory.givenBack != nil {
             memory.warning = Self.arrivedAfterAll
-        } else if memory.warning == nil, arrived.contains(where: { $0.turnState != "complete" }) {
+        } else if memory.warning == nil,
+            arrived.contains(where: {
+                $0.turnState != "complete" && $0.turnID.map(saved.contains) != true
+            })
+        {
             // Only a whole answer shows all it did.
             memory.warning = Self.maybeDone
         }
@@ -384,6 +390,7 @@ public final class ChatStore {
     public func stop() -> Draft? {
         guard let turn, phase != .idle else { return nil }
         drained = nil
+        let shown = messages.last?.changes ?? []
         if streaming == turn.id {
             draining = work
         } else {
@@ -411,13 +418,14 @@ public final class ChatStore {
         problem = nil
         next = nil
         if !memory.doubtful.contains(turn.id) { memory.doubtful.append(turn.id) }
-        stopping = Task { await settleStop(of: turn) }
+        stopping = Task { await settleStop(of: turn, shown: shown) }
         return draft
     }
 
     /// Once stopped, a turn cannot start any more, so the conversation on the
     /// server shows whether it ever did. What it did shows only in the answer.
-    private func settleStop(of turn: Turn) async {
+    /// `shown` is what the person saw it do before they stopped it.
+    private func settleStop(of turn: Turn, shown: [ToolCall]) async {
         defer { finishedTurns += 1 }
         guard (try? await api.stopTurn(turn.id)) != nil, !Task.isCancelled else { return }
         if let draining {
@@ -439,13 +447,17 @@ public final class ChatStore {
                 return
             }
             isDone = changes.allSatisfy(\.isSaved)
+            if isDone { saved.insert(turn.id) }
+            // Anything else the person has to see first.
+            if isDone, changes.allSatisfy(shown.contains) {
+                memory.doubtful.removeAll { $0 == turn.id }
+            }
         }
         if let message = seen?.message, !message.changes.isEmpty,
             !turn.before.contains(where: { $0.id == message.id })
         {
             memory.keep(message, turnID: turn.id)
         }
-        if isDone { memory.doubtful.removeAll { $0 == turn.id } }
         // With a new message under way, `prepare` looks instead.
         guard phase == .idle else {
             needsReload = true
@@ -816,7 +828,7 @@ public final class ChatStore {
     }
 
     private static let arrivedAfterAll =
-        "Din forrige besked nåede frem alligevel. Se den her i samtalen og i dagens tal, og ret så den nye, hvis den siger det samme."
+        "Din forrige besked nåede frem alligevel. Se samtalen og dagens tal, og ret så den nye, hvis den siger det samme."
     private static let maybeDone =
         "Jeg kan have nået at gøre det, før du stoppede mig. Se dagens tal."
     private static let lostAnswer =

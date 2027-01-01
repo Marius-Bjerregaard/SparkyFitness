@@ -6,6 +6,7 @@
 //   refused  as lost, and a proxy says 403 to anything about the answer
 //   busy     answers under way get a 503
 //   half     each answer also starts to save some food, and never says how it went
+//   late     what an answer saved is told only when the answer ends
 //   endless  as half, and a stopped answer never ends
 import { createServer, request } from "node:http";
 
@@ -53,8 +54,17 @@ createServer((req, res) => {
       });
       const isHalf = posts && (mode === "half" || mode === "endless");
       const isEndless = mode === "endless";
+      const isLate = posts && mode === "late";
       let rest = "";
+      let held = "";
       answer.on("data", (chunk) => {
+        if (isLate) {
+          held += chunk;
+          const at = held.indexOf('data: {"type":"tool-output-available"');
+          if (at !== 0) res.write(at < 0 ? held : held.slice(0, at));
+          held = at < 0 ? "" : held.slice(at);
+          return;
+        }
         if (isHalf) {
           const events = (rest + chunk).split("\n\n");
           rest = events.pop();
@@ -74,7 +84,7 @@ createServer((req, res) => {
         res.write(chunk);
       });
       answer.on("end", () => {
-        if (!(isHalf && isEndless)) res.end(rest);
+        if (!(isHalf && isEndless)) res.end(held + rest);
       });
     },
   );

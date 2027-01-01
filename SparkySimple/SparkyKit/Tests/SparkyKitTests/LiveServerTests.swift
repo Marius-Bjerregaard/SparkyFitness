@@ -629,6 +629,21 @@ struct LiveServerTests {
         #expect(try await water() == 500)
     }
 
+    @Test func whatNobodySawSavedHoldsTheNextOneBack() async throws {
+        let (store, water) = try await flakyStore(delays: [.milliseconds(50)])
+        try await connection("late")
+        store.send("Jeg har drukket vand, langsomt")
+        while try await water() == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!statuses(store).contains(.done))
+        store.stop()
+        store.send("Jeg har drukket vand")
+        await store.settle()
+        try await Task.sleep(for: .seconds(1))
+        #expect(store.problem?.contains("nåede frem") == true)
+        #expect(try await water() == 500)
+        try await connection("ok")
+    }
+
     @Test(.timeLimit(.minutes(1))) func aRequestCancelledBeforeItBeganEnds() async throws {
         let request = try SparkyAPI.request("GET", "/api/health", server: Self.flaky)
         let task = Task {

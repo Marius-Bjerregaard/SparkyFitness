@@ -218,7 +218,7 @@ final class SparkyUITests: XCTestCase {
     func test7AnswerThatBreaksOff() throws {
         let app = try launch()
         say("Jeg har drukket vand, knæk", in: app)
-        see("så skriv kun det igen, der mangler", in: app)
+        see("skriv kun det igen, der mangler", in: app)
         see("Vand er gemt", in: app)
         XCTAssertFalse(app.buttons["Prøv igen"].exists)
         picture("11-gik-i-staa")

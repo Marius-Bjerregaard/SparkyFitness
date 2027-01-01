@@ -839,7 +839,7 @@ public final class ChatStore {
             next = nil
         } else if isSaved.contains(true) {
             problem =
-                "Svaret gik i stå på vejen. Det, der står som gemt, er gemt, så skriv kun det igen, der mangler."
+                "Svaret gik i stå på vejen. Det, der står som gemt, er gemt. Se dagens tal, og skriv kun det igen, der mangler."
             next = nil
         } else {
             problem = "Svaret gik i stå på vejen, og jeg ved ikke, om det blev gemt. " + Self.lookFirst

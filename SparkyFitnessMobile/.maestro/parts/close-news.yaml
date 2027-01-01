@@ -1,0 +1,11 @@
+# Puts the project's news away for good, if it is on the screen.
+appId: ${APP_ID}
+---
+- runFlow:
+    when:
+      visible: '(Got it|Forstået), .*'
+    commands:
+      - takeScreenshot: 01-news
+      - tapOn: '(Got it|Forstået), .*'
+      - waitForAnimationToEnd:
+          timeout: 3000

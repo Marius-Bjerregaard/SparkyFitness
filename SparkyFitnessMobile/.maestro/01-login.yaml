@@ -33,6 +33,12 @@ appId: ${APP_ID}
 - tapOn:
     text: 'Not Now|Ikke nu'
     optional: true
+# The server shows the project's news once, on top of everything else.
+- extendedWaitUntil:
+    visible: '(Got it|Forstået), .*'
+    timeout: 30000
+    optional: true
+- runFlow: parts/close-news.yaml
 - extendedWaitUntil:
     visible: '(Message|Skriv til) Sparky.*'
     timeout: 60000
